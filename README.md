@@ -1,2 +1,36 @@
-# EMOAI
-EMOAI
+# ISKRA — symulator Windows
+
+Lokalny symulator stacjonarnego towarzysza biurkowego. Wygląd nawiązuje do ekspresyjnego robota EMO z [podanego filmu](https://www.youtube.com/watch?v=abqUMxj-1WI): mimika, reakcje na dotyk i głos, osobowość oraz krótkie zaczepki. ISKRA nie chodzi, nie przechyla się i nie zmienia położenia.
+
+## Uruchomienie
+
+Wymagany jest Node.js 20 lub nowszy; projekt używa wbudowanych modułów, bez instalowania pakietów.
+
+```powershell
+node simulator/server.mjs
+```
+
+Otwórz `http://127.0.0.1:4173`. Zmienna `$env:ISKRA_PORT = "4174"` pozwala wskazać inny port.
+
+## Tryby
+
+- **Demo** działa lokalnie i zawiera oznaczone przykłady, animowaną twarz, zegar, minutnik, lokalne zaczepki i salon z symulowanymi urządzeniami. Nie wymaga konta ani sieci.
+- Twarz ma krótkie ekspresje oczu (ciekawość, radość, zaskoczenie, irytacja, smutek, senność i zawrót głowy); w trybie OpenAI model może dobrać ekspresję do wypowiedzi. Sterowanie symulatorem IMU pozwala sprawdzić przechylenie w lewo/prawo, zwykłe i mocne potrząśnięcie, podniesienie oraz odłożenie urządzenia. Mocne potrząśnięcie zachowuje kołysanie oczu, dodaje ich ruch po przeciwnych półokręgach z krótką zamianą miejsc i zostawia na chwilę oszołomioną minę.
+- Sytuacyjne obrazki: kwiat po dotyku, komiksowe „HI HI HI” przy żarcie, nuty przy muzyce, news przy wiadomości, zzz i pobudka, fajerwerki, gwiazdki po mocnym potrząśnięciu, profesorski biret przy wyjaśnianiu i koperta przy pytaniu o pocztę. Efekty pozostawiają oczy widoczne.
+- W trybie OpenAI można zapytać o aktualną pogodę. ISKRA poprosi o miejscowość, gdy jej nie podano, odczyta aktualne dane z wyszukanych źródeł i dobierze animację: słońce, chmury, wiatr, deszcz, burza, śnieg albo zmienne warunki. W Demo pogoda jest oznaczona jako przykładowy pokaz, bez udawania aktualnej prognozy.
+- Symulator Windows nie odczytuje fizycznych czujników. Docelowa Waveshare ESP32-C6-Touch-AMOLED-2.16 ma ekran 480×480, dotyk pojemnościowy CST9220 i 6-osiowy IMU QMI8658 (akcelerometr i żyroskop). W firmware zdarzenia dotyku i ruchu trzeba podłączyć do tych układów; obecne przyciski ruchu są demonstracją reakcji i przyszłego kontraktu zdarzeń.
+- **OpenAI** włącza się w aplikacji. Przed startem serwera ustaw klucz w lokalnym PowerShellu: `$env:OPENAI_API_KEY = "twój-klucz"`. Klucz pozostaje w środowisku procesu Node i nie trafia do przeglądarki. Po zamknięciu okna PowerShell zmienna przestaje obowiązywać.
+- **Głos** domyślnie używa `marin`. Jeśli konto ma zatwierdzony własny głos do Realtime, ustaw jego ID przed startem serwera: `$env:ISKRA_REALTIME_VOICE_ID = "voice_…"`. Własny głos użyty w Realtime musi pochodzić z nagrania z wymaganym potwierdzeniem zgody. Głosy tworzone wyłącznie z opisu tekstowego działają w GPT-Live, ale nie są obsługiwane w używanym tutaj Realtime.
+- Rzeczywista rozmowa wymaga dostępu do mikrofonu po naciśnięciu przycisku. Wpisywanie tekstu działa w sesji OpenAI bez otwierania mikrofonu.
+- Automatyczne wiadomości wymagają osobnego włączenia. Symulator może sprawdzić wiadomości raz rano i raz wieczorem; samodzielne zaczepki mają osobny przełącznik, ciszę nocną oraz limit.
+- Hue, Samsung i Play są wyłącznie symulowane. Sterowanie rzeczywistymi urządzeniami i firmware Waveshare nie są częścią tej wersji.
+- Koperta pocztowa jest na razie tylko reakcją ekranową. Symulator nie łączy się jeszcze z żadną skrzynką.
+
+## Weryfikacja
+
+```powershell
+node --test
+```
+
+Testy są lokalne i nie wykonują rozliczanych zapytań API.
+

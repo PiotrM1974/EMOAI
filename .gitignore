@@ -1,0 +1,23 @@
+# Local API configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Runtime and generated files
+*.log
+node_modules/
+coverage/
+dist/
+
+# Local device dumps and temporary backups
+*.bin
+*.dump
+*.tmp
+
+# Windows/macOS metadata
+Thumbs.db
+.DS_Store
+

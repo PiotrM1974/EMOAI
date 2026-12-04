@@ -1,0 +1,13 @@
+{
+  "quietHours": [
+    { "at": "2026-12-04T22:00:00+01:00", "blocked": true },
+    { "at": "2026-12-05T07:59:00+01:00", "blocked": true },
+    { "at": "2026-12-05T08:00:00+01:00", "blocked": false }
+  ],
+  "home": {
+    "movieScene": { "hueBrightness": 20, "samsungPower": true, "samsungInput": "HDMI1" },
+    "invalidBrightness": 101
+  },
+  "news": { "regions": ["PL", "WORLD"], "dailyAutomaticSlots": ["morning", "evening"] }
+}
+
