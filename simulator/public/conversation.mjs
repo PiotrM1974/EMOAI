@@ -1,5 +1,5 @@
 export class Conversation {
-  constructor({ onState, onCaption, onUsage, onError, onAction }) { Object.assign(this, { onState, onCaption, onUsage, onError, onAction }); this.generation = 0; this.peer = null; this.channel = null; this.stream = null; this.audio = null; this.answering = false; }
+  constructor({ onState, onCaption, onUsage, onError, onAction, onSessionEnd }) { Object.assign(this, { onState, onCaption, onUsage, onError, onAction, onSessionEnd }); this.generation = 0; this.peer = null; this.channel = null; this.stream = null; this.audio = null; this.answering = false; this.followUpTimer = null; this.continuousListening = false; }
   async connect({ microphone = false } = {}) {
     const generation = ++this.generation;
     this.onState("thinking");
@@ -29,17 +29,33 @@ export class Conversation {
         this.channel.onerror = () => reject(new Error("Nie udało się otworzyć kanału rozmowy"));
         setTimeout(() => reject(new Error("Przekroczono czas łączenia")), 10_000);
       });
-      if (generation === this.generation) this.onState(microphone ? "listening" : "idle");
+      if (generation === this.generation) { this.continuousListening = microphone; this.onState(microphone ? "listening" : "idle"); }
       return true;
     } catch (error) {
       if (generation === this.generation) { this.onError(error.message); this.close(); }
       throw error;
     }
   }
+  async startListeningSession() {
+    if (this.continuousListening && this.channel?.readyState === "open") return true;
+    if (this.peer || this.channel || this.stream) this.close();
+    return this.connect({ microphone: true });
+  }
+  stopListeningSession() { this.close(); this.onState("idle"); }
   async handleEvent(raw, generation) {
     if (generation !== this.generation) return;
     let event;
     try { event = JSON.parse(raw); } catch { return; }
+    if (event.type === "input_audio_buffer.speech_started" && this.continuousListening) {
+      clearTimeout(this.followUpTimer); this.followUpTimer = null;
+      if (!this.answering) this.onState("listening");
+    }
+    if (event.type === "input_audio_buffer.speech_stopped" && this.continuousListening && !this.answering && this.channel?.readyState === "open") {
+      clearTimeout(this.followUpTimer); this.followUpTimer = null;
+      this.setMicrophoneEnabled(false);
+      this.answering = true; this.onState("thinking");
+      this.channel.send(JSON.stringify({ type: "response.create", response: { output_modalities: ["audio"] } }));
+    }
     if (["response.audio.delta", "response.output_audio.delta"].includes(event.type)) this.onState("speaking");
     if (["response.audio_transcript.delta", "response.output_audio_transcript.delta", "response.output_text.delta"].includes(event.type)) this.onCaption(event.delta ?? "", true);
     if (["response.audio_transcript.done", "response.output_audio_transcript.done", "response.output_text.done"].includes(event.type)) this.onCaption(event.transcript ?? event.text ?? "", false);
@@ -57,32 +73,33 @@ export class Conversation {
         }
         this.answering = true; this.onState("thinking");
         this.channel.send(JSON.stringify({ type: "response.create", response: { output_modalities: ["audio"] } }));
-      } else this.onState("idle");
+      } else if (this.continuousListening && event.type === "response.done") {
+        this.setMicrophoneEnabled(true);
+        this.onState("listening");
+        clearTimeout(this.followUpTimer);
+        this.followUpTimer = setTimeout(() => {
+          this.followUpTimer = null;
+          if (!this.continuousListening || generation !== this.generation) return;
+          this.close(); this.onState("idle"); this.onSessionEnd?.();
+        }, 10_000);
+      } else if (this.continuousListening) {
+        this.setMicrophoneEnabled(true);
+        this.onState("listening");
+      } else if (!this.continuousListening) this.onState("idle");
     }
     if (event.type === "error") this.onError(event.error?.message ?? "Błąd połączenia API");
   }
-  startTurn() {
-    if (this.answering) this.stopAnswer();
-    if (!this.stream) throw new Error("Połącz rozmowę z mikrofonem przed rozpoczęciem tury.");
-    this.stream.getAudioTracks().forEach(track => { track.enabled = true; });
-    this.onState("listening");
-  }
-  async endTurn() {
-    if (!this.stream || !this.channel || this.channel.readyState !== "open") return;
-    this.stream.getAudioTracks().forEach(track => { track.enabled = false; });
-    this.answering = true;
-    this.channel.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
-    this.channel.send(JSON.stringify({ type: "response.create", response: { output_modalities: ["audio"] } }));
-    this.onState("thinking");
-  }
+  setMicrophoneEnabled(enabled) { this.stream?.getAudioTracks().forEach(track => { track.enabled = enabled; }); }
   sendText(text) {
     if (!this.channel || this.channel.readyState !== "open") throw new Error("Najpierw włącz rozmowę OpenAI.");
     this.channel.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } }));
+    if (this.continuousListening) this.setMicrophoneEnabled(false);
     this.answering = true;
     this.channel.send(JSON.stringify({ type: "response.create", response: { output_modalities: ["audio"] } }));
   }
   speakUnprompted(text) {
     if (!this.channel || this.channel.readyState !== "open") throw new Error("Połączenie OpenAI jest niedostępne.");
+    if (this.continuousListening) this.setMicrophoneEnabled(false);
     this.answering = true;
     this.channel.send(JSON.stringify({ type: "response.create", response: { output_modalities: ["audio"], tool_choice: "none", instructions: text } }));
   }
@@ -91,6 +108,7 @@ export class Conversation {
     this.answering = false; this.onState(this.stream ? "listening" : "idle");
   }
   close() {
+    clearTimeout(this.followUpTimer); this.followUpTimer = null; this.continuousListening = false;
     this.generation++;
     this.stream?.getTracks().forEach(track => track.stop()); this.stream = null;
     this.channel?.close(); this.channel = null;
