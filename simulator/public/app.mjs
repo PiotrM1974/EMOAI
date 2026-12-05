@@ -38,7 +38,7 @@ function runFaceTool(argumentsJson, callId) {
 }
 const effectDetails = {
   flower: { expression: "happy", duration: 1800, caption: "Kwiat za dotyk. Tak, przyjmuję komplementy." },
-  laugh: { expression: "happy", duration: 1900, caption: "Ha! Dobra, ten żart dostaje ode mnie punkty." },
+  laugh: { expression: "happy", duration: 3100, caption: "Ha! Dobra, ten żart dostaje ode mnie punkty." },
   music: { expression: "happy", duration: 2200, caption: "O, muzyka! Już wystukuję rytm pikselami." },
   news: { expression: "surprised", duration: 2200, caption: "Mam świeży temat i własne zdanie. Sprawdźmy fakty." },
   sleep: { expression: "sleepy", duration: 4200, caption: "Dobranoc. Gaszę oczy na chwilę. 🌙" },
