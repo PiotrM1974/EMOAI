@@ -29,4 +29,3 @@ Niepodłączone: fizyczne mikrofon/wejście dotykowe/IMU Waveshare, rzeczywiste 
 ## Bezpieczeństwo i publikacja
 
 Nie commituj kluczy API, nagrań, lokalnych logów ani zrzutów urządzenia. `.gitignore` wyklucza typowe sekrety, logi i zrzuty; `.env.example` zawiera wyłącznie puste wartości. Przed wypchnięciem zmian wykonaj `git status --short` i przejrzyj zawartość staged files.
-

@@ -44,4 +44,3 @@ test("automatic news refresh returns one due Warsaw slot at a time", () => {
   assert.equal(dueNewsSlot(new Date("2026-12-04T19:00:00+01:00"), ["2026-12-04:morning"]), "2026-12-04:evening");
   assert.equal(dueNewsSlot(new Date("2026-12-04T19:00:00+01:00"), ["2026-12-04:morning", "2026-12-04:evening"]), null);
 });
-

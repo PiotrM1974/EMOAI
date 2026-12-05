@@ -33,4 +33,3 @@
     { "region": "WORLD", "title": "Przykład wiadomości ze świata", "fact": "Ta informacja została przygotowana wyłącznie do demonstracji.", "opinion": "Nie będę udawać, że to najnowszy nagłówek.", "checkedAt": null, "topicKey": "demo-world", "sources": [] }
   ]
 }
-

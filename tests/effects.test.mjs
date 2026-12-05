@@ -57,4 +57,3 @@ test("every allowlisted effect makes its matching screen art visible", async () 
     assert.match(rule.declarations, /display:\s*block\s*;/, `art for ${effect} stays hidden`);
   }
 });
-

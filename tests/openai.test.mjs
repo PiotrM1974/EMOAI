@@ -72,4 +72,3 @@ test("Realtime sessions can use an approved custom voice ID", async () => {
   await api.createRealtimeSession("v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=test\r\nt=0 0\r\n");
   assert.deepEqual(session.audio.output.voice, { id: "voice_iskra_123" });
 });
-

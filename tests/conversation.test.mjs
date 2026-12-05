@@ -43,4 +43,3 @@ test("Realtime conversation awaits sourced news output before resuming the model
   assert.deepEqual(JSON.parse(sent[0].item.output), { ok: true, fact: "Fakt z testu", opinion: "Opinia z testu", sources: [{ title: "Źródło testowe", url: "https://example.com" }] });
   assert.equal(sent[1].type, "response.create");
 });
-
