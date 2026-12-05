@@ -2,6 +2,8 @@
 
 Lokalny symulator stacjonarnego towarzysza biurkowego. Wygląd nawiązuje do ekspresyjnego robota EMO z [podanego filmu](https://www.youtube.com/watch?v=abqUMxj-1WI): mimika, reakcje na dotyk i głos, osobowość oraz krótkie zaczepki. ISKRA nie chodzi, nie przechyla się i nie zmienia położenia.
 
+Docelowym urządzeniem jest samodzielny Waveshare ESP32-C6-Touch-AMOLED-2.16. Symulator nie jest firmware’em; aktualne decyzje, stan techniczny i prompt do kontynuacji na innym komputerze są w [`docs/HANDOFF-CODEX-ESP32.md`](docs/HANDOFF-CODEX-ESP32.md).
+
 ## Uruchomienie
 
 Wymagany jest Node.js 20 lub nowszy; projekt używa wbudowanych modułów, bez instalowania pakietów.
@@ -34,3 +36,4 @@ node --test tests
 ```
 
 Testy są lokalne i nie wykonują rozliczanych zapytań API.
+
