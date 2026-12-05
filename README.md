@@ -14,24 +14,23 @@ Otwórz `http://127.0.0.1:4173`. Zmienna `$env:ISKRA_PORT = "4174"` pozwala wska
 
 ## Tryby
 
-- **Demo** działa lokalnie i zawiera oznaczone przykłady, animowaną twarz, zegar, minutnik, lokalne zaczepki i salon z symulowanymi urządzeniami. Nie wymaga konta ani sieci.
+- **Podgląd** działa lokalnie i służy do oglądania animowanej twarzy, mimiki, reakcji na dotyk i symulowanych zdarzeń IMU. Rozmowa, opinie i spontaniczne zaczepki nie są odgrywane gotowymi tekstami — generuje je wyłącznie model AI po połączeniu z OpenAI.
 - Twarz ma krótkie ekspresje oczu (ciekawość, radość, zaskoczenie, irytacja, smutek, senność i zawrót głowy); w trybie OpenAI model może dobrać ekspresję do wypowiedzi. Sterowanie symulatorem IMU pozwala sprawdzić przechylenie w lewo/prawo, zwykłe i mocne potrząśnięcie, podniesienie oraz odłożenie urządzenia. Mocne potrząśnięcie zachowuje kołysanie oczu, dodaje ich ruch po przeciwnych półokręgach z krótką zamianą miejsc i zostawia na chwilę oszołomioną minę.
 - Sytuacyjne obrazki: kwiat po dotyku, komiksowe „HI HI HI” przy żarcie, nuty przy muzyce, news przy wiadomości, zzz i pobudka, fajerwerki, gwiazdki po mocnym potrząśnięciu, profesorski biret przy wyjaśnianiu i koperta przy pytaniu o pocztę. Efekty pozostawiają oczy widoczne.
-- W trybie OpenAI można zapytać o aktualną pogodę. ISKRA poprosi o miejscowość, gdy jej nie podano, odczyta aktualne dane z wyszukanych źródeł i dobierze animację: słońce, chmury, wiatr, deszcz, burza, śnieg albo zmienne warunki. W Demo pogoda jest oznaczona jako przykładowy pokaz, bez udawania aktualnej prognozy.
+- W trybie OpenAI można zapytać o aktualną pogodę. ISKRA poprosi o miejscowość, gdy jej nie podano, odczyta aktualne dane z wyszukanych źródeł i dobierze animację: słońce, chmury, wiatr, deszcz, burza, śnieg albo zmienne warunki.
 - W trybie OpenAI można też zapytać głosem lub tekstem o bieżące wydarzenia z Polski albo ze świata. ISKRA pobierze źródła, oddzieli potwierdzony fakt od własnej opinii i może rzeczowo skrytykować decyzję lub jej skutki. Bez wyników wyszukiwania nie przedstawia aktualności jako faktów.
 - Symulator Windows nie odczytuje fizycznych czujników. Docelowa Waveshare ESP32-C6-Touch-AMOLED-2.16 ma ekran 480×480, dotyk pojemnościowy CST9220 i 6-osiowy IMU QMI8658 (akcelerometr i żyroskop). W firmware zdarzenia dotyku i ruchu trzeba podłączyć do tych układów; obecne przyciski ruchu są demonstracją reakcji i przyszłego kontraktu zdarzeń.
 - **OpenAI** włącza się w aplikacji. Przed startem serwera ustaw klucz w lokalnym PowerShellu: `$env:OPENAI_API_KEY = "twój-klucz"`. Klucz pozostaje w środowisku procesu Node i nie trafia do przeglądarki. Po zamknięciu okna PowerShell zmienna przestaje obowiązywać.
 - **Głos** domyślnie używa `marin`. Jeśli konto ma zatwierdzony własny głos do Realtime, ustaw jego ID przed startem serwera: `$env:ISKRA_REALTIME_VOICE_ID = "voice_…"`. Własny głos użyty w Realtime musi pochodzić z nagrania z wymaganym potwierdzeniem zgody. Głosy tworzone wyłącznie z opisu tekstowego działają w GPT-Live, ale nie są obsługiwane w używanym tutaj Realtime.
 - Rzeczywista rozmowa wymaga dostępu do mikrofonu po naciśnięciu przycisku. Wpisywanie tekstu działa w sesji OpenAI bez otwierania mikrofonu.
-- Automatyczne wiadomości wymagają osobnego włączenia. Symulator może sprawdzić wiadomości raz rano i raz wieczorem; samodzielne zaczepki mają osobny przełącznik, ciszę nocną oraz limit.
+- Automatyczne wiadomości wymagają osobnego włączenia i połączenia z OpenAI. W ustawieniach można wybrać 0, 1 lub 2 sprawdzenia dziennie oraz czas ważności tematu od 1 do 168 godzin. Samodzielne zaczepki generuje model AI; mają osobny przełącznik, ciszę nocną i limit.
 - Hue, Samsung i Play są wyłącznie symulowane. Sterowanie rzeczywistymi urządzeniami i firmware Waveshare nie są częścią tej wersji.
 - Koperta pocztowa jest na razie tylko reakcją ekranową. Symulator nie łączy się jeszcze z żadną skrzynką.
 
 ## Weryfikacja
 
 ```powershell
-node --test
+node --test tests
 ```
 
 Testy są lokalne i nie wykonują rozliczanych zapytań API.
-
