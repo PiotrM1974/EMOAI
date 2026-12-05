@@ -21,8 +21,10 @@ const faceExpressions = new Set(["neutral", "curious", "happy", "surprised", "an
 let expressionTimer = null;
 let expressionTourTimer = null;
 const conversation = new Conversation({ onState: setState, onCaption: (text, append) => { if (append) $("#caption").textContent += text; else $("#caption").textContent = text; }, onUsage: usage => { const tokens = (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0); $("#mode-hint").textContent = `Ostatnia odpowiedź: ${tokens || "brak danych"} tokenów według metadanych API. Kwotę rozliczenia sprawdź w panelu OpenAI.`; }, onError: message => toast(message), onAction: (name, args, callId) => { if (name === "set_face_expression") return runFaceTool(args, callId); if (name === "set_face_effect") return runFaceEffectTool(args, callId); if (name === "get_weather") return runWeatherTool(args, callId); if (name === "get_news") return runNewsTool(args, callId); const result = executeHomeTool(home, name, args, callId); renderHome(); if (!result.ok) toast(result.error === "device_offline" ? "Urządzenie jest niedostępne." : "Nie wykonano polecenia domu."); return result; } });
+conversation.onSessionEnd = () => { talking = false; updateTalkButton(false); $("#caption").textContent = "Nasłuch zakończony. Naciśnij przycisk na urządzeniu, aby mnie znów obudzić."; };
 function saveSettings() { localStorage.setItem("iskra-settings", JSON.stringify(settings)); }
 function setState(state) { const frame = $("#face-frame"); frame.className = `face-frame ${state}`; $("#state-label").textContent = stateNames[state] ?? "CZUWA"; }
+function updateTalkButton(active) { const button = $("#talk-button"); button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active)); button.querySelector("b").textContent = active ? "Nasłuch aktywny" : "Rozpocznij nasłuch"; button.querySelector("small").textContent = active ? "Po odpowiedzi czekam jeszcze 10 sekund" : "Naciśnij, powiedz komendę i poczekaj na odpowiedź"; }
 function setFaceExpression(expression, durationMs = 2600) {
   if (!faceExpressions.has(expression)) return false;
   const frame = $("#face-frame");
@@ -203,11 +205,30 @@ function switchMode(next) { conversation.close(); mode = next; $("#demo-mode").c
 $("#chat-form").addEventListener("submit", event => { event.preventDefault(); sendPrompt($("#chat-input").value); });
 $("#demo-mode").addEventListener("click", () => switchMode("demo"));
 $("#openai-mode").addEventListener("click", () => switchMode("openai"));
-$("#talk-button").addEventListener("pointerdown", async event => { event.preventDefault(); try { event.currentTarget.setPointerCapture(event.pointerId); } catch {} if (mode === "demo") return toast("Rozmowa wymaga połączenia z OpenAI."); if (!window.iskraApiConfigured) return toast("Dodaj klucz API w ustawieniach, aby rozmawiać."); talking = true; $("#talk-button").classList.add("active"); $("#talk-button").setAttribute("aria-pressed", "true"); try { if (!conversation.channel || conversation.channel.readyState !== "open" || !conversation.stream) { conversation.close(); await conversation.connect({ microphone: true }); if (!talking) { conversation.close(); return; } } conversation.startTurn(); } catch (error) { talking = false; $("#talk-button").classList.remove("active"); $("#talk-button").setAttribute("aria-pressed", "false"); toast(error.message); } });
-function endTalk(cancel = false) { if (!talking) return; talking = false; $("#talk-button").classList.remove("active"); $("#talk-button").setAttribute("aria-pressed", "false"); if (mode === "demo") return; if (cancel) conversation.close(); else if (conversation.channel?.readyState === "open") conversation.endTurn().catch(error => toast(error.message)); else setState("idle"); }
-$("#talk-button").addEventListener("pointerup", () => endTalk()); $("#talk-button").addEventListener("pointercancel", () => endTalk(true));
-document.addEventListener("keydown", async event => { if (event.code !== "Space" || event.repeat || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return; event.preventDefault(); if (!talking) { if (mode === "demo") { toast("Rozmowa wymaga połączenia z OpenAI."); } else if (!window.iskraApiConfigured) { toast("Dodaj klucz API w ustawieniach, aby rozmawiać."); } else { talking = true; $("#talk-button").classList.add("active"); $("#talk-button").setAttribute("aria-pressed", "true"); try { if (!conversation.channel || conversation.channel.readyState !== "open" || !conversation.stream) { conversation.close(); await conversation.connect({ microphone: true }); if (!talking) { conversation.close(); return; } } conversation.startTurn(); } catch (error) { talking = false; $("#talk-button").classList.remove("active"); $("#talk-button").setAttribute("aria-pressed", "false"); toast(error.message); } } } });
-document.addEventListener("keyup", event => { if (event.code === "Space") endTalk(); }); window.addEventListener("blur", () => endTalk(true));
+async function toggleTalk() {
+  if (talking) { endTalk(true); return; }
+  if (mode === "demo") return toast("Rozmowa wymaga połączenia z OpenAI.");
+  if (!window.iskraApiConfigured) return toast("Dodaj klucz API w ustawieniach, aby rozmawiać.");
+  talking = true; updateTalkButton(true);
+  try {
+    if (!conversation.channel || conversation.channel.readyState !== "open" || !conversation.stream) {
+      await conversation.startListeningSession();
+      if (!talking) { conversation.close(); return; }
+    }
+  } catch (error) { talking = false; updateTalkButton(false); toast(error.message); }
+}
+function endTalk(cancel = false) {
+  if (!talking) return;
+  talking = false; updateTalkButton(false);
+  if (cancel) conversation.stopListeningSession();
+  setState("idle");
+}
+$("#talk-button").addEventListener("click", toggleTalk);
+document.addEventListener("keydown", event => {
+  if (event.code !== "Space" || event.repeat || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  event.preventDefault(); toggleTalk();
+});
+window.addEventListener("blur", () => endTalk(true));
 $("#mute-button").addEventListener("click", () => { muted = !muted; $("#mute-button").setAttribute("aria-pressed", String(muted)); if (conversation.audio) conversation.audio.muted = muted; setState(muted ? "muted" : "idle"); });
 $("#face-frame").addEventListener("click", () => { if (talking) return; stopExpressionTour(); triggerMotionReaction("tap"); });
 document.querySelectorAll("[data-motion-demo]").forEach(button => button.addEventListener("click", () => { stopExpressionTour(); triggerMotionReaction(button.dataset.motionDemo); }));
@@ -250,3 +271,4 @@ async function automaticNewsCheck() {
 }
 async function initialize() { configureSettings(); renderHome(); updateClock(); scheduleFaceAnimation(); setInterval(() => { fakeNow = Date.now(); updateClock(); maybeSpeakSpontaneously(); automaticNewsCheck(); }, 30_000); try { const status = await fetch("/api/status").then(response => response.json()); applyApiStatus(status); } catch { window.iskraApiConfigured = false; setState("offline"); } }
 initialize();
+
