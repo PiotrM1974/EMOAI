@@ -233,7 +233,23 @@ body {
 .face-frame[data-effect="professor"] [data-effect-art="professor"],
 .face-frame[data-effect="mail"] [data-effect-art="mail"],
 .face-frame[data-effect^="weather-"] [data-effect-art^="weather-"] { display: block; }
-.face-frame[data-effect="celebrate"] [data-effect-art="celebrate"] { display: block; }
+.face-frame[data-effect="flower"] [data-effect-art="flower"],
+.face-frame[data-effect="laugh"] [data-effect-art="laugh"],
+.face-frame[data-effect="music"] [data-effect-art="music"],
+.face-frame[data-effect="news"] [data-effect-art="news"],
+.face-frame[data-effect="sleep"] [data-effect-art="sleep"],
+.face-frame[data-effect="wake"] [data-effect-art="wake"],
+.face-frame[data-effect="celebrate"] [data-effect-art="celebrate"],
+.face-frame[data-effect="stars"] [data-effect-art="stars"],
+.face-frame[data-effect="professor"] [data-effect-art="professor"],
+.face-frame[data-effect="mail"] [data-effect-art="mail"],
+.face-frame[data-effect="weather-sun"] [data-effect-art="weather-sun"],
+.face-frame[data-effect="weather-clouds"] [data-effect-art="weather-clouds"],
+.face-frame[data-effect="weather-rain"] [data-effect-art="weather-rain"],
+.face-frame[data-effect="weather-wind"] [data-effect-art="weather-wind"],
+.face-frame[data-effect="weather-storm"] [data-effect-art="weather-storm"],
+.face-frame[data-effect="weather-snow"] [data-effect-art="weather-snow"],
+.face-frame[data-effect="weather-mixed"] [data-effect-art="weather-mixed"] { display: block; }
 .face-frame[data-effect="weather-rain"] [data-effect-art="weather-rain"] { animation: weather-rain-fall .72s linear infinite; }
 .face-frame[data-effect="weather-wind"] [data-effect-art="weather-wind"] { animation: weather-gust 1.4s ease-in-out infinite alternate; }
 .face-frame[data-effect="weather-snow"] [data-effect-art="weather-snow"] { animation: weather-snow-fall 2.8s linear infinite; }

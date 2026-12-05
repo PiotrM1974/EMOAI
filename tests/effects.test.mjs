@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { effectForEvent, isVisualEffect, weatherEffectForCondition } from "../simulator/public/effects.mjs";
 
 test("visual situations map to a bounded expressive effect", () => {
@@ -42,5 +43,18 @@ test("weather conditions map to distinct full-screen visual effects", () => {
   assert.equal(weatherEffectForCondition("snow"), "weather-snow");
   assert.equal(weatherEffectForCondition("mixed"), "weather-mixed");
   assert.equal(weatherEffectForCondition("unknown"), null);
+});
+
+test("every allowlisted effect makes its matching screen art visible", async () => {
+  const css = await readFile(new URL("../simulator/public/emo.css", import.meta.url), "utf8");
+  const effects = ["flower", "laugh", "music", "news", "sleep", "wake", "celebrate", "stars", "professor", "mail", "weather-sun", "weather-clouds", "weather-rain", "weather-wind", "weather-storm", "weather-snow", "weather-mixed"];
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, declarations]) => ({ selectors, declarations }));
+
+  for (const effect of effects) {
+    const selector = `.face-frame[data-effect="${effect}"] [data-effect-art="${effect}"]`;
+    const rule = rules.find(candidate => candidate.selectors.split(",").some(value => value.trim() === selector));
+    assert.ok(rule, `missing visibility selector for ${effect}`);
+    assert.match(rule.declarations, /display:\s*block\s*;/, `art for ${effect} stays hidden`);
+  }
 });
 
