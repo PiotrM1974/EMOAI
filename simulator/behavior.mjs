@@ -8,11 +8,16 @@ export function inQuietHours(date, start = "22:00", end = "08:00", timeZone = "E
 }
 
 export function maySpeakUnprompted({ now, history, muted, enabled, connected, talking, settings }) {
-  if (!enabled || muted || !connected || talking || inQuietHours(now, settings.quietHours.start, settings.quietHours.end, settings.timezone)) return false;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: settings.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  const todayHistory = history.filter(timestamp => new Intl.DateTimeFormat("en-CA", { timeZone: settings.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(timestamp) === today);
+  const nowDate = now instanceof Date ? now : new Date(now);
+  if (!Number.isFinite(nowDate.getTime()) || !enabled || muted || !connected || talking || inQuietHours(nowDate, settings.quietHours.start, settings.quietHours.end, settings.timezone)) return false;
+  const dayFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: settings.timezone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const today = dayFormatter.format(nowDate);
+  const todayHistory = (Array.isArray(history) ? history : [])
+    .map(timestamp => timestamp instanceof Date ? timestamp : new Date(timestamp))
+    .filter(timestamp => Number.isFinite(timestamp.getTime()) && dayFormatter.format(timestamp) === today)
+    .sort((a, b) => a.getTime() - b.getTime());
   if (todayHistory.length >= settings.maxUnpromptedPerDay) return false;
-  return todayHistory.length === 0 || now - todayHistory.at(-1) >= settings.minimumUnpromptedIntervalMinutes * 60_000;
+  return todayHistory.length === 0 || nowDate.getTime() - todayHistory.at(-1).getTime() >= settings.minimumUnpromptedIntervalMinutes * 60_000;
 }
 
 export function dueNewsSlot(date, completedSlots = [], timeZone = "Europe/Warsaw") {
