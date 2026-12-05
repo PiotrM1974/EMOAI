@@ -1,5 +1,7 @@
 # Prompt dla Codexa — wykonaj symulator ISKRY na Windows
 
+> **Archiwalny prompt etapu symulatora Windows.** Bieżące zadanie to przygotowanie firmware’u Waveshare ESP32-C6-Touch-AMOLED-2.16. Kontynuując projekt na innym komputerze, użyj `docs/HANDOFF-CODEX-ESP32.md`; nie wykonuj ponownie poniższej specyfikacji jako nowego zadania.
+
 Zaimplementuj i uruchom **pierwszą działającą wersję ISKRY na Windows** w katalogu `C:\Users\lordd\Documents\ChatGPT\AI w pudełku`. Pracuj w istniejącym katalogu. Zacznij od przeczytania `docs/superpowers/plans/2026-12-04-iskra-symulator-windows.md`. To specyfikacja wykonawcza, z kontraktami, kolejnością etapów i kryteriami odbioru. Moim celem jest gotowa aplikacja do samodzielnego uruchomienia, dlatego po przeczytaniu planu przejdź do implementacji i doprowadź ją do odbioru w tym zadaniu.
 
 ## Cel produktu
