@@ -38,6 +38,17 @@ const WEATHER_TOOL = {
   }
 };
 
+const NEWS_TOOL = {
+  type: "function",
+  name: "get_news",
+  description: "Sprawdź jedno aktualne wydarzenie z Polski lub ze świata w źródłach internetowych. Użyj, gdy użytkownik pyta o bieżące wydarzenia albo prosi o opinię na ich temat; nie zgaduj faktów.",
+  parameters: {
+    type: "object",
+    properties: { region: { type: "string", enum: ["PL", "WORLD"] } },
+    required: ["region"]
+  }
+};
+
 const BASE_URL = "https://api.openai.com/v1";
 
 export function createOpenAI({ apiKey = process.env.OPENAI_API_KEY, fetchImpl = fetch, realtimeVoice = process.env.ISKRA_REALTIME_VOICE || "marin", realtimeVoiceId = process.env.ISKRA_REALTIME_VOICE_ID } = {}) {
@@ -56,7 +67,7 @@ export function createOpenAI({ apiKey = process.env.OPENAI_API_KEY, fetchImpl = 
     if (typeof sdp !== "string" || sdp.length < 20 || sdp.length > 100_000) throw Object.assign(new Error("Nieprawidłowa oferta SDP"), { status: sdp?.length > 100_000 ? 413 : 400, code: "invalid_sdp" });
     const form = new FormData();
     form.set("sdp", new Blob([sdp], { type: "application/sdp" }), "offer.sdp");
-    form.set("session", new Blob([JSON.stringify({ type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["audio"], audio: { input: { turn_detection: null }, output: { voice: outputVoice } }, tools: [...HOME_TOOLS, FACE_EXPRESSION_TOOL, FACE_EFFECT_TOOL, WEATHER_TOOL], tool_choice: "auto", instructions: "Mów po polsku, naturalnie i krótko; masz wyraziste, lekko zaczepne, ale życzliwe zdanie. Możesz czasem krótko zmienić mimikę oczu przez set_face_expression; użyj set_face_effect z profesorską czapką, gdy coś wyjaśniasz, śmiechem przy żarcie, muzyką przy piosence, news przy aktualnej wiadomości oraz kopertą, gdy użytkownik prosi o pocztę. Nie twierdź, że sprawdziłaś skrzynkę, bo ta aplikacja nie ma jeszcze podłączonego dostępu do poczty. Gdy użytkownik pyta o aktualną pogodę, jeśli nie podał miasta, zapytaj o nie; w przeciwnym razie użyj get_weather i powiedz krótko temperaturę, warunki oraz wiatr. Efekt pogody dobiera aplikacja do zweryfikowanych danych. Używaj najwyżej jednego drobnego efektu na wypowiedź, krótko i nigdy zamiast odpowiedzi. Gwiazdki po mocnym potrząśnięciu uruchamia aplikacja, nie model. Urządzeniami steruj tylko wtedy, gdy użytkownik wyraźnie o to poprosi. Przed każdą komendą sprawdź jej argumenty. To jest stacjonarny robot biurkowy." })], { type: "application/json" }));
+    form.set("session", new Blob([JSON.stringify({ type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["audio"], audio: { input: { turn_detection: null }, output: { voice: outputVoice } }, tools: [...HOME_TOOLS, FACE_EXPRESSION_TOOL, FACE_EFFECT_TOOL, WEATHER_TOOL, NEWS_TOOL], tool_choice: "auto", instructions: "Jesteś ISKRĄ, stacjonarnym robotem biurkowym. Mów po polsku, naturalnie, krótko i lekko zaczepnie, ale życzliwie. Masz własne zdanie: nie przytakuj automatycznie; możesz rzeczowo i czasem krytycznie ocenić pomysł lub wydarzenie, krótko wyjaśniając dlaczego. Krytykuj decyzje i argumenty, nie obrażaj ludzi. Oddzielaj fakty od opinii. Gdy użytkownik pyta o aktualne wydarzenia albo prosi o opinię na temat bieżącej wiadomości, użyj get_news dla Polski lub świata. Podaj sprawdzony fakt, nazwij źródło i dopiero potem dodaj własny komentarz; nie wymyślaj ani nie przedstawiaj niezweryfikowanych aktualności jako faktów. Jeśli nie wiadomo, czy chodzi o Polskę czy świat, dopytaj. W spontanicznych zaczepkach nie udawaj, że znasz najnowsze wiadomości. Użyj set_face_expression oszczędnie; set_face_effect wybieraj najwyżej jeden na wypowiedź: profesorski biret przy wyjaśnianiu, śmiech przy żarcie, muzykę przy piosence, news przy aktualnej wiadomości, kopertę przy prośbie o pocztę. Nie twierdź, że sprawdziłaś skrzynkę, bo aplikacja nie ma jeszcze podłączonego dostępu do poczty. Gdy użytkownik pyta o aktualną pogodę, jeśli nie podał miasta, zapytaj o nie; w przeciwnym razie użyj get_weather i powiedz krótko temperaturę, warunki oraz wiatr. Efekt pogody dobiera aplikacja do zweryfikowanych danych. Gwiazdki po mocnym potrząśnięciu uruchamia aplikacja, nie model. Urządzeniami steruj tylko wtedy, gdy użytkownik wyraźnie o to poprosi; przed akcją sprawdź argumenty." })], { type: "application/json" }));
     const response = await request(`${BASE_URL}/realtime/calls`, { method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form }, 15_000);
     const body = await response.text();
     if (!response.ok) throw Object.assign(new Error(response.status === 401 ? "API odrzuciło klucz" : response.status === 429 ? "Limit API lub kredyty API zostały wyczerpane" : "Nie udało się utworzyć sesji"), { status: response.status, code: `openai_${response.status}` });
@@ -65,7 +76,7 @@ export function createOpenAI({ apiKey = process.env.OPENAI_API_KEY, fetchImpl = 
   async function getNews(region) {
     if (!apiKey) throw Object.assign(new Error("Brak konfiguracji API"), { status: 503, code: "not_configured" });
     if (!["PL", "WORLD"].includes(region)) throw Object.assign(new Error("Nieprawidłowy region"), { status: 400, code: "invalid_region" });
-    const prompt = `Znajdź jedno ważne, świeże wydarzenie ${region === "PL" ? "z Polski" : "ze świata"}. Zwróć krótki JSON z polami title, fact, opinion i topicKey. Oddziel sprawdzalny fakt od swojej jawnie oznaczonej opinii. Nie wymyślaj źródeł.`;
+    const prompt = `Znajdź jedno ważne, świeże wydarzenie ${region === "PL" ? "z Polski" : "ze świata"}. Sprawdź datę wydarzenia i odróżnij ją od daty publikacji. Zwróć krótki JSON z polami title, fact, opinion i topicKey. W fact umieść wyłącznie informacje potwierdzone w źródłach. W opinion wyraź własną, konkretną ocenę; może być krytyczna, jeśli uzasadniają ją fakty, ale ma być rzeczowa, wyważona i krótko uzasadniona. Nie obrażaj osób, nie twórz fałszywej równowagi i nie wymyślaj źródeł.`;
     const response = await request(`${BASE_URL}/responses`, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: "gpt-6.2-sol", tools: [{ type: "web_search", search_context_size: "low" }], include: ["web_search_call.action.sources"], tool_choice: "required", text: { format: { type: "json_object" } }, store: false, input: prompt }) }, 45_000);
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(response.status === 401 ? "API odrzuciło klucz" : response.status === 429 ? "Limit API lub kredyty API zostały wyczerpane" : "Nie udało się sprawdzić wiadomości"), { status: response.status, code: `openai_${response.status}` });

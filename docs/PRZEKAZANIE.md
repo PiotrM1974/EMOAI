@@ -6,6 +6,8 @@ Repo zawiera symulator Windows ISKRY, dokumentację referencji EMO, plan wykonaw
 
 Gotowe: twarz i animacje w przeglądarce, tryb Demo i integracja OpenAI Realtime, lokalne przechowywanie klucza po stronie serwera, zachowania proaktywne z ograniczeniami czasu/licznika, wizualne reakcje sytuacyjne (w tym śmiech, biret, koperta, pogoda i fajerwerki), symulowany salon Hue/Samsung/Play oraz testy jednostkowe.
 
+W trybie OpenAI pytanie o bieżące wydarzenie uruchamia teraz wyszukiwanie źródeł. Odpowiedź oddziela fakt od opinii; opinia może być krytyczna, lecz ma być rzeczowa i uzasadniona. Automatyczne wiadomości nadal wymagają osobnego włączenia w ustawieniach.
+
 Niepodłączone: fizyczne mikrofon/wejście dotykowe/IMU Waveshare, rzeczywiste urządzenia domowe, rzeczywista skrzynka pocztowa i kompletne odtworzenie animacji EMO. Własny głos Realtime wymaga zatwierdzonego ID głosu; domyślnie używany jest `marin`.
 
 ## Wymagania i uruchomienie
