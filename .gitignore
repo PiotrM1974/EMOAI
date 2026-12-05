@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.local-secrets/
 *.pem
 *.key
 secrets/
@@ -20,4 +21,3 @@ dist/
 # Windows/macOS metadata
 Thumbs.db
 .DS_Store
-
