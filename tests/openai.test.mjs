@@ -13,11 +13,14 @@ test("Realtime call keeps the model key server-side and configures expressive fa
   assert.equal(request.options.headers.Authorization, "Bearer local-test-key");
   assert.deepEqual(session.output_modalities, ["audio"]);
   assert.equal(session.model, "gpt-realtime-2.1-mini");
-  assert.deepEqual(session.tools.map(tool => tool.name), ["hue_set", "tv_set", "play_set", "cinema_scene", "set_face_expression", "set_face_effect", "get_weather"]);
+  assert.deepEqual(session.tools.map(tool => tool.name), ["hue_set", "tv_set", "play_set", "cinema_scene", "set_face_expression", "set_face_effect", "get_weather", "get_news"]);
   assert.deepEqual(session.tools.find(tool => tool.name === "set_face_effect").parameters.properties.effect.enum, ["flower", "laugh", "music", "news", "sleep", "wake", "celebrate", "stars", "professor", "mail", "weather-sun", "weather-clouds", "weather-rain", "weather-wind", "weather-storm", "weather-snow", "weather-mixed"]);
   assert.equal(session.tools.find(tool => tool.name === "get_weather").parameters.properties.location.minLength, 2);
-  assert.match(session.instructions, /Używaj najwyżej jednego/);
-  assert.match(session.instructions, /profesorską czapką/);
+  assert.deepEqual(session.tools.find(tool => tool.name === "get_news").parameters.properties.region.enum, ["PL", "WORLD"]);
+  assert.match(session.instructions, /set_face_effect wybieraj najwyżej jeden na wypowiedź/);
+  assert.match(session.instructions, /profesorski biret/);
+  assert.match(session.instructions, /nie przytakuj automatycznie/);
+  assert.match(session.instructions, /użyj get_news/);
 });
 
 test("weather lookup requires a location and returns sourced current conditions", async () => {
