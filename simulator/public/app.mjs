@@ -1,10 +1,11 @@
-Warning: truncated output (original token count: 8011)
-Total output lines: 234
+Warning: truncated output (original token count: 8022)
+Total output lines: 235
 
 import { createHome, executeHomeTool } from "../home.mjs";
 import { dueNewsSlot, maySpeakUnprompted } from "../behavior.mjs";
 import { effectForEvent, isVisualEffect, weatherEffectForCondition } from "./effects.mjs";
 import { restoreSettings } from "./preferences.mjs";
+import { restoreDateHistory, restoreNewsSlots } from "./storage.mjs";
 import { Conversation } from "/conversation.mjs";
 
 const $ = selector => document.querySelector(selector);
@@ -15,8 +16,8 @@ let settings = restoreSettings(savedSettings, defaults);
 const home = createHome();
 let mode = "demo", muted = false, talking = false, newsBusy = false;
 let fakeNow = Date.now(), timerEnds = null, news = null;
-const history = (() => { try { return JSON.parse(localStorage.getItem("iskra-proactive-history") || "[]").map(value => new Date(value)); } catch { return []; } })();
-const newsSlots = (() => { try { return JSON.parse(localStorage.getItem("iskra-news-slots") || "[]"); } catch { return []; } })();
+const history = restoreDateHistory((() => { try { return localStorage.getItem("iskra-proactive-history"); } catch { return null; } })());
+const newsSlots = restoreNewsSlots((() => { try { return localStorage.getItem("iskra-news-slots"); } catch { return null; } })());
 const stateNames = { idle: "CZUWA", listening: "SŁUCHAM", thinking: "MYŚLĘ", speaking: "MÓWIĘ", offline: "BRAK SIECI", muted: "WYCISZONA", happy: "CIESZĘ SIĘ" };
 const faceExpressions = new Set(["neutral", "curious", "happy", "surprised", "annoyed", "sad", "sleepy", "dizzy"]);
 let expressionTimer = null;
@@ -181,7 +182,7 @@ function scheduleFaceAnimation() {
 function toast(message) { const element = $("#toast"); element.textContent = message; element.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => element.classList.remove("show"), 3500); }
 function updateClock() { const date = new Date(fakeNow); $("#clock").textContent = new Intl.DateTimeFormat("pl-PL", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit" }).format(date); if (timerEnds && fakeNow >= timerEnds) { timerEnds = null; toast("Minutnik dobiegł końca."); } }
 function renderHome() { const devices = home.getState(); $("#home-devices").innerHTML = Object.entries(devices).map(([id, device]) => `<article class="device-card"><div><div class="device-head"><span class="device-icon">${id === "hue" ? "◉" : id === "samsung" ? "▣" : "▤"}</span>${id === "hue" ? "Hue salon" : id === "samsung" ? "Samsung TV" : "Play BOX"}</div><div class="device-state ${device.online ? "" : "offline"}"><i></i>${device.online ? (id === "hue" ? `${device.on ? "Włączona" : "Wyłączona"} · ${device.brightness}%` : id === "samsung" ? `${device.power ? "Włączony" : "Wyłączony"} · ${device.volume}%` : `${device.power ? "Włączony" : "Wyłączony"} · CH ${device.channel}`) : "Brak połączenia"}</div></div><div class="device-actions"><button data-device="${id}" data-op="${id === "hue" ? "toggle" : "power"}">⏻</button>${id === "hue" ? `<button data-device="${id}" data-op="dim">☼</button>` : ""}<button data-device="${id}" data-op="offline">${device.online ? "Odłącz" : "Połącz"}</button></div></article>`).join(""); }
-function demoReply(text) { const prompt = text.toLowerCase(); if (prompt.includes("żart") || prompt.includes("dowcip") || prompt.includes("kawał")) { triggerVisualEffect(effectForEvent("joke"), { caption: false }); return "Dobra: dlaczego robot nie zgubił się w lesie? Bo trzymał się ścieżki… dany…1011 tokens truncated…erz świeżą obserwację z bieżącej rozmowy, ciekawe pytanie albo uzasadnioną drobną krytykę. Nie przytakuj automatycznie. Nie zmyślaj obserwacji o użytkowniku ani aktualnych wiadomości; jeśli nie masz sprawdzonego źródła, nie przedstawiaj niczego jako bieżącego faktu. Nie powtarzaj ostatniej zaczepki i nie steruj urządzeniami."; if (mode === "openai") { try { conversation.speakUnprompted(text); } catch { return; } } else { setTimeout(() => { if (mode === "demo" && document.visibilityState === "visible" && !talking && !muted) { $("#caption").textContent = text; setState("speaking"); setTimeout(() => setState("idle"), 1800); } }, 250); } history.push(new Date()); while (history.length > 12) history.shift(); localStorage.setItem("iskra-proactive-history", JSON.stringify(history.map(date => date.toISOString()))); }
+function demoReply(text) { const prompt = text.toLowerCase(); if (prompt.includes("żart") || prompt.includes("dowcip") || prompt.includes("kawał")) { triggerVisualEffect(effectForEvent("joke"), { caption: false }); return "Dobra: dlaczego robot nie zgubił się w…1022 tokens truncated…erz świeżą obserwację z bieżącej rozmowy, ciekawe pytanie albo uzasadnioną drobną krytykę. Nie przytakuj automatycznie. Nie zmyślaj obserwacji o użytkowniku ani aktualnych wiadomości; jeśli nie masz sprawdzonego źródła, nie przedstawiaj niczego jako bieżącego faktu. Nie powtarzaj ostatniej zaczepki i nie steruj urządzeniami."; if (mode === "openai") { try { conversation.speakUnprompted(text); } catch { return; } } else { setTimeout(() => { if (mode === "demo" && document.visibilityState === "visible" && !talking && !muted) { $("#caption").textContent = text; setState("speaking"); setTimeout(() => setState("idle"), 1800); } }, 250); } history.push(new Date()); while (history.length > 12) history.shift(); localStorage.setItem("iskra-proactive-history", JSON.stringify(history.map(date => date.toISOString()))); }
 let nextProactiveCheck = Date.now() + 60_000;
 async function sendPrompt(text) { const cleaned = text.trim(); if (!cleaned) return; $("#chat-input").value = ""; $("#caption").textContent = cleaned; if (mode === "openai") { try { conversation.sendText(cleaned); setState("thinking"); } catch (error) { toast(error.message); } } else { setState("thinking"); setTimeout(() => { $("#caption").textContent = demoContextReply(cleaned) ?? demoReply(cleaned); setState("speaking"); setTimeout(() => setState("idle"), 1400); }, 320); } }
 function configureSettings() { $("#chattiness").value = settings.chattiness; $("#quiet-start").value = settings.quietHours.start; $("#quiet-end").value = settings.quietHours.end; $("#news-enabled").checked = Boolean(settings.newsEnabled); $("#proactive-enabled").checked = Boolean(settings.proactiveEnabled); $("#captions-enabled").checked = settings.captionEnabled; }

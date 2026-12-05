@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+test("malformed proactive history recovers as an empty list", async () => {
+  const module = await import("../simulator/public/storage.mjs").catch(() => ({}));
+  assert.equal(typeof module.restoreDateHistory, "function", "the app needs safe history recovery");
+  assert.deepEqual(module.restoreDateHistory("{"), []);
+  assert.deepEqual(module.restoreDateHistory('{"last":"2026-12-05T10:00:00Z"}'), []);
+  assert.deepEqual(module.restoreDateHistory("null"), []);
+});
+
+test("proactive history drops invalid dates, sorts valid dates, and keeps only the newest entries", async () => {
+  const module = await import("../simulator/public/storage.mjs").catch(() => ({}));
+  assert.equal(typeof module.restoreDateHistory, "function", "the app needs safe history recovery");
+  const restored = module.restoreDateHistory(JSON.stringify([
+    "2026-12-04T11:00:00Z",
+    "bad-date",
+    "2026-12-04T12:00:00Z",
+    "2026-12-04T10:00:00Z",
+    1764840000000
+  ]), 2);
+  assert.deepEqual(restored.map(date => date.toISOString()), ["2026-12-04T11:00:00.000Z", "2026-12-04T12:00:00.000Z"]);
+});
+
+test("saved news slots retain only valid dated morning and evening markers", async () => {
+  const module = await import("../simulator/public/storage.mjs").catch(() => ({}));
+  assert.equal(typeof module.restoreNewsSlots, "function", "the app needs safe news-slot recovery");
+  assert.deepEqual(module.restoreNewsSlots(JSON.stringify([
+    "2026-12-04:morning",
+    "2026-13-04:evening",
+    "2026-12-04:noon",
+    "2026-12-03:evening",
+    null
+  ])), ["2026-12-04:morning", "2026-12-03:evening"]);
+  assert.deepEqual(module.restoreNewsSlots("{}"), []);
+});
+
