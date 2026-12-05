@@ -1,11 +1,8 @@
-Warning: truncated output (original token count: 8022)
-Total output lines: 235
-
 import { createHome, executeHomeTool } from "../home.mjs";
-import { dueNewsSlot, maySpeakUnprompted } from "../behavior.mjs";
+import { canAnnounceNews, dueNewsSlot, maySpeakUnprompted } from "../behavior.mjs";
 import { effectForEvent, isVisualEffect, weatherEffectForCondition } from "./effects.mjs";
 import { restoreSettings } from "./preferences.mjs";
-import { restoreDateHistory, restoreNewsSlots } from "./storage.mjs";
+import { restoreAnnouncedNews, restoreDateHistory, restoreNewsSlots } from "./storage.mjs";
 import { Conversation } from "/conversation.mjs";
 
 const $ = selector => document.querySelector(selector);
@@ -18,6 +15,7 @@ let mode = "demo", muted = false, talking = false, newsBusy = false;
 let fakeNow = Date.now(), timerEnds = null, news = null;
 const history = restoreDateHistory((() => { try { return localStorage.getItem("iskra-proactive-history"); } catch { return null; } })());
 const newsSlots = restoreNewsSlots((() => { try { return localStorage.getItem("iskra-news-slots"); } catch { return null; } })());
+const announcedTopics = restoreAnnouncedNews((() => { try { return localStorage.getItem("iskra-announced-news"); } catch { return null; } })());
 const stateNames = { idle: "CZUWA", listening: "SŁUCHAM", thinking: "MYŚLĘ", speaking: "MÓWIĘ", offline: "BRAK SIECI", muted: "WYCISZONA", happy: "CIESZĘ SIĘ" };
 const faceExpressions = new Set(["neutral", "curious", "happy", "surprised", "annoyed", "sad", "sleepy", "dizzy"]);
 let expressionTimer = null;
@@ -182,7 +180,26 @@ function scheduleFaceAnimation() {
 function toast(message) { const element = $("#toast"); element.textContent = message; element.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => element.classList.remove("show"), 3500); }
 function updateClock() { const date = new Date(fakeNow); $("#clock").textContent = new Intl.DateTimeFormat("pl-PL", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit" }).format(date); if (timerEnds && fakeNow >= timerEnds) { timerEnds = null; toast("Minutnik dobiegł końca."); } }
 function renderHome() { const devices = home.getState(); $("#home-devices").innerHTML = Object.entries(devices).map(([id, device]) => `<article class="device-card"><div><div class="device-head"><span class="device-icon">${id === "hue" ? "◉" : id === "samsung" ? "▣" : "▤"}</span>${id === "hue" ? "Hue salon" : id === "samsung" ? "Samsung TV" : "Play BOX"}</div><div class="device-state ${device.online ? "" : "offline"}"><i></i>${device.online ? (id === "hue" ? `${device.on ? "Włączona" : "Wyłączona"} · ${device.brightness}%` : id === "samsung" ? `${device.power ? "Włączony" : "Wyłączony"} · ${device.volume}%` : `${device.power ? "Włączony" : "Wyłączony"} · CH ${device.channel}`) : "Brak połączenia"}</div></div><div class="device-actions"><button data-device="${id}" data-op="${id === "hue" ? "toggle" : "power"}">⏻</button>${id === "hue" ? `<button data-device="${id}" data-op="dim">☼</button>` : ""}<button data-device="${id}" data-op="offline">${device.online ? "Odłącz" : "Połącz"}</button></div></article>`).join(""); }
-function demoReply(text) { const prompt = text.toLowerCase(); if (prompt.includes("żart") || prompt.includes("dowcip") || prompt.includes("kawał")) { triggerVisualEffect(effectForEvent("joke"), { caption: false }); return "Dobra: dlaczego robot nie zgubił się w…1022 tokens truncated…erz świeżą obserwację z bieżącej rozmowy, ciekawe pytanie albo uzasadnioną drobną krytykę. Nie przytakuj automatycznie. Nie zmyślaj obserwacji o użytkowniku ani aktualnych wiadomości; jeśli nie masz sprawdzonego źródła, nie przedstawiaj niczego jako bieżącego faktu. Nie powtarzaj ostatniej zaczepki i nie steruj urządzeniami."; if (mode === "openai") { try { conversation.speakUnprompted(text); } catch { return; } } else { setTimeout(() => { if (mode === "demo" && document.visibilityState === "visible" && !talking && !muted) { $("#caption").textContent = text; setState("speaking"); setTimeout(() => setState("idle"), 1800); } }, 250); } history.push(new Date()); while (history.length > 12) history.shift(); localStorage.setItem("iskra-proactive-history", JSON.stringify(history.map(date => date.toISOString()))); }
+function demoReply(text) { const prompt = text.toLowerCase(); if (prompt.includes("żart") || prompt.includes("dowcip") || prompt.includes("kawał")) { triggerVisualEffect(effectForEvent("joke"), { caption: false }); return "Dobra: dlaczego robot nie zgubił się w lesie? Bo trzymał się ścieżki… danych. Wiem, wiem — sama sobie przyznam pół punktu."; } if (prompt.includes("muzyk") || prompt.includes("piosenk") || prompt.includes("zaśpiew")) { triggerVisualEffect(effectForEvent("music"), { caption: false }); return "Mogę wystukać rytm pikselami, ale śpiew zostawię komuś z lepszym głośnikiem."; } if (prompt.includes("dobranoc") || prompt.includes("idę spać") || prompt.includes("ide spac")) { triggerVisualEffect(effectForEvent("sleep"), { caption: false }); return "Dobranoc. Ja będę czuwać… tylko z przymkniętymi oczami."; } if (prompt.includes("dzień dobry") || prompt.includes("dzien dobry") || prompt.includes("obudź") || prompt.includes("obudz")) { triggerVisualEffect(effectForEvent("wake"), { caption: false }); return "Dzień dobry! Już wstałam. Co dziś planujesz?"; } if (prompt.includes("czas") && prompt.includes("minut")) { const minutes = Number(prompt.match(/(\d+)/)?.[1] ?? 3); timerEnds = fakeNow + minutes * 60_000; return `Minutnik na ${minutes} minut ustawiony. Tym razem naprawdę patrzę na zegar.`; } if (prompt.includes("wieczór filmowy") || prompt.includes("wieczor filmowy")) { home.perform("cinema_scene"); renderHome(); return "Gotowe. Salon przygaszony, telewizor włączony. Wybierz film, a ja ocenię plakat."; } if (prompt.includes("światło") || prompt.includes("swiatlo") || prompt.includes("lamp")) { home.perform("hue_set", { room: "salon", brightness: 35 }); renderHome(); return "Przygaszone. Salon już wygląda, jakby miał zaraz powiedzieć: pora odpocząć."; } if (/cześć|hej|siema/.test(prompt)) return "Cześć! Właśnie liczyłam, ile czasu minęło od ostatniej rozmowy. Wyszło: za długo."; if (prompt.includes("zdanie") || prompt.includes("opini") || prompt.includes("polsk") || prompt.includes("świat")) return "Moja demonstracyjna opinia: plan bez terminu to bardziej życzenie z ładną okładką. To tylko przykładowa zaczepka, nie aktualna wiadomość."; return "Słucham. Mam wrażenie, że to pytanie zasługuje na dłuższą odpowiedź, ale dziś będę tajemnicza."; }
+function demoContextReply(text) {
+  const prompt = text.toLowerCase();
+  if (/poczt|e-?mail|wiadomości w skrzynce/.test(prompt)) {
+    triggerVisualEffect(effectForEvent("mail-check"), { caption: false });
+    return "Koperta gotowa. W tej wersji demo nie mam podłączonego dostępu do Twojej skrzynki.";
+  }
+  if (/wyjaś|wytłumacz|objaś|czym jest|co to jest|jak działa|dlaczego/.test(prompt)) {
+    triggerVisualEffect(effectForEvent("explanation"), { caption: false });
+    return "Zakładam profesorski biret. W trybie demo mogę pokazać reakcję, a po włączeniu OpenAI wyjaśnię temat.";
+  }
+  if (/pogod|temperatur|deszcz|pada|śnieg|snieg|wiatr|burz/.test(prompt)) {
+    const condition = /burz/.test(prompt) ? "storm" : /deszcz|pada/.test(prompt) ? "rain" : /śnieg|snieg/.test(prompt) ? "snow" : /wiatr/.test(prompt) ? "windy" : /chmur/.test(prompt) ? "cloudy" : "sunny";
+    triggerVisualEffect(weatherEffectForCondition(condition), { caption: false });
+    return "To tylko pokaz efektu pogodowego — demo nie pobiera aktualnych warunków. Włącz OpenAI i podaj miejscowość, a sprawdzę pogodę.";
+  }
+  return null;
+}
+const demoQuips = ["Przypominam, że patrzę. To moja główna funkcja i idzie mi świetnie.", "Mam opinię o planie dnia: wygląda ambitnie. Zobaczymy, jak pójdzie po kawie.", "Cisza? Zapisuję jako tajemnicę, nie jako brak tematu."];
+function maybeSpeakSpontaneously() { if (document.visibilityState !== "visible" || Date.now() < nextProactiveCheck) return; nextProactiveCheck = Date.now() + 30_000; const eligible = maySpeakUnprompted({ now: new Date(), history, muted, enabled: settings.proactiveEnabled, connected: mode === "demo" || (mode === "openai" && conversation.channel?.readyState === "open"), talking, settings }); if (!eligible) return; const text = mode === "demo" ? demoQuips[Math.floor(Math.random() * demoQuips.length)] : "Powiedz po polsku jedno krótkie zdanie, najwyżej dwa. Bądź zaczepna, ale życzliwa; wybierz świeżą obserwację z bieżącej rozmowy, ciekawe pytanie albo uzasadnioną drobną krytykę. Nie przytakuj automatycznie. Nie zmyślaj obserwacji o użytkowniku ani aktualnych wiadomości; jeśli nie masz sprawdzonego źródła, nie przedstawiaj niczego jako bieżącego faktu. Nie powtarzaj ostatniej zaczepki i nie steruj urządzeniami."; if (mode === "openai") { try { conversation.speakUnprompted(text); } catch { return; } } else { setTimeout(() => { if (mode === "demo" && document.visibilityState === "visible" && !talking && !muted) { $("#caption").textContent = text; setState("speaking"); setTimeout(() => setState("idle"), 1800); } }, 250); } history.push(new Date()); while (history.length > 12) history.shift(); localStorage.setItem("iskra-proactive-history", JSON.stringify(history.map(date => date.toISOString()))); }
 let nextProactiveCheck = Date.now() + 60_000;
 async function sendPrompt(text) { const cleaned = text.trim(); if (!cleaned) return; $("#chat-input").value = ""; $("#caption").textContent = cleaned; if (mode === "openai") { try { conversation.sendText(cleaned); setState("thinking"); } catch (error) { toast(error.message); } } else { setState("thinking"); setTimeout(() => { $("#caption").textContent = demoContextReply(cleaned) ?? demoReply(cleaned); setState("speaking"); setTimeout(() => setState("idle"), 1400); }, 320); } }
 function configureSettings() { $("#chattiness").value = settings.chattiness; $("#quiet-start").value = settings.quietHours.start; $("#quiet-end").value = settings.quietHours.end; $("#news-enabled").checked = Boolean(settings.newsEnabled); $("#proactive-enabled").checked = Boolean(settings.proactiveEnabled); $("#captions-enabled").checked = settings.captionEnabled; }
@@ -213,7 +230,26 @@ $("#chattiness").addEventListener("change", event => { settings.chattiness = Num
 $("#quiet-start").addEventListener("change", event => { settings.quietHours.start = event.target.value; saveSettings(); }); $("#quiet-end").addEventListener("change", event => { settings.quietHours.end = event.target.value; saveSettings(); });
 $("#news-enabled").addEventListener("change", event => { settings.newsEnabled = event.target.checked; saveSettings(); }); $("#proactive-enabled").addEventListener("change", event => { settings.proactiveEnabled = event.target.checked; saveSettings(); }); $("#captions-enabled").addEventListener("change", event => { settings.captionEnabled = event.target.checked; $("#caption").hidden = !settings.captionEnabled; saveSettings(); });
 $("#reset-settings").addEventListener("click", () => { settings = { ...defaults, quietHours: { ...defaults.quietHours } }; saveSettings(); configureSettings(); toast("Ustawienia przywrócone."); });
-async function automaticNewsCheck() { if (!settings.newsEnabled || mode !== "openai" || !window.iskraApiConfigured || document.visibilityState !== "visible" || newsBusy) return; const now = new Date(); const slot = dueNewsSlot(now, newsSlots, settings.timezone); if (!slot) return; newsSlots.push(slot); while (newsSlots.length > 4) newsSlots.shift(); localStorage.setItem("iskra-news-slots", JSON.stringify(newsSlots)); const item = await refreshNews({ automatic: true }); if (item && maySpeakUnprompted({ now, history, muted, enabled: settings.proactiveEnabled, connected: conversation.channel?.readyState === "open", talking, settings })) { try { conversation.speakUnprompted(`Powiedz maksymalnie dwa krótkie zdania o świeżo sprawdzonym wydarzeniu. Najpierw przedstaw potwierdzony fakt, potem oddzielnie dodaj własną, konkretną opinię i krótko ją uzasadnij. Możesz krytycznie ocenić skutki lub argumenty, ale zachowaj rzeczowość i życzliwość. Nie czytaj danych słowo w słowo i nie dodawaj niczego spoza przekazanych źródeł. Wydarzenie: ${item.title}. Fakt: ${item.fact}. Opinia do wykorzystania: ${item.opinion}. Źródła: ${item.sources.map(source => source.title).join("; ")}. Nie steruj urządzeniami.`); history.push(new Date()); localStorage.setItem("iskra-proactive-history", JSON.stringify(history.map(date => date.toISOString()))); } catch {} } }
+async function automaticNewsCheck() {
+  if (!settings.newsEnabled || mode !== "openai" || !window.iskraApiConfigured || document.visibilityState !== "visible" || newsBusy) return;
+  const requestedAt = new Date();
+  const slot = dueNewsSlot(requestedAt, newsSlots, settings.timezone, settings.newsRefreshesPerDay);
+  if (!slot) return;
+  newsSlots.push(slot);
+  while (newsSlots.length > 4) newsSlots.shift();
+  localStorage.setItem("iskra-news-slots", JSON.stringify(newsSlots));
+  const item = await refreshNews({ automatic: true });
+  const announcedAt = new Date();
+  if (!item || !canAnnounceNews(item, { now: announcedAt, announcedTopics, expiryHours: settings.newsExpiryHours }) || !maySpeakUnprompted({ now: announcedAt, history, muted, enabled: settings.proactiveEnabled, connected: conversation.channel?.readyState === "open", talking, settings })) return;
+  try {
+    conversation.speakUnprompted(`Powiedz maksymalnie dwa krótkie zdania o świeżo sprawdzonym wydarzeniu. Najpierw przedstaw potwierdzony fakt, potem oddzielnie dodaj własną, konkretną opinię i krótko ją uzasadnij. Możesz krytycznie ocenić skutki lub argumenty, ale zachowaj rzeczowość i życzliwość. Nie czytaj danych słowo w słowo i nie dodawaj niczego spoza przekazanych źródeł. Wydarzenie: ${item.title}. Fakt: ${item.fact}. Opinia do wykorzystania: ${item.opinion}. Źródła: ${item.sources.map(source => source.title).join("; ")}. Nie steruj urządzeniami.`);
+    history.push(announcedAt);
+    while (history.length > 12) history.shift();
+    localStorage.setItem("iskra-proactive-history", JSON.stringify(history.map(date => date.toISOString())));
+    announcedTopics.push({ topicKey: item.topicKey, announcedAt: announcedAt.toISOString() });
+    while (announcedTopics.length > 24) announcedTopics.shift();
+    localStorage.setItem("iskra-announced-news", JSON.stringify(announcedTopics));
+  } catch {}
+}
 async function initialize() { configureSettings(); renderHome(); updateClock(); scheduleFaceAnimation(); setInterval(() => { fakeNow = Date.now(); updateClock(); maybeSpeakSpontaneously(); automaticNewsCheck(); }, 30_000); try { const status = await fetch("/api/status").then(response => response.json()); window.iskraApiConfigured = status.apiConfigured; $("#api-indicator").classList.toggle("ready", status.apiConfigured); $("#api-indicator").innerHTML = `<i></i>${status.apiConfigured ? "OpenAI gotowe" : "Tryb lokalny"}`; $("#api-key-status").textContent = status.apiConfigured ? "OPENAI_API_KEY znaleziony w procesie lokalnym." : "Nie znaleziono OPENAI_API_KEY. Demo jest gotowe."; } catch { window.iskraApiConfigured = false; setState("offline"); } }
 initialize();
-

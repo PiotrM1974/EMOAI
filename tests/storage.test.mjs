@@ -35,3 +35,18 @@ test("saved news slots retain only valid dated morning and evening markers", asy
   assert.deepEqual(module.restoreNewsSlots("{}"), []);
 });
 
+test("announced news history keeps only recent valid topic records", async () => {
+  const module = await import("../simulator/public/storage.mjs");
+  assert.equal(typeof module.restoreAnnouncedNews, "function", "automatic commentary needs persistent topic history");
+  const restored = module.restoreAnnouncedNews(JSON.stringify([
+    { topicKey: "old", announcedAt: "2026-12-03T08:00:00Z" },
+    { topicKey: "bad-date", announcedAt: "not-a-date" },
+    { topicKey: "newer", announcedAt: "2026-12-05T08:00:00Z" },
+    { topicKey: "   ", announcedAt: "2026-12-05T09:00:00Z" },
+    { topicKey: "newest", announcedAt: "2026-12-05T10:00:00Z" }
+  ]), 2);
+  assert.deepEqual(restored, [
+    { topicKey: "newer", announcedAt: "2026-12-05T08:00:00.000Z" },
+    { topicKey: "newest", announcedAt: "2026-12-05T10:00:00.000Z" }
+  ]);
+});

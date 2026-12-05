@@ -36,3 +36,12 @@ export function restoreNewsSlots(raw, limit = 4) {
   return validSlots.slice(-maxItems);
 }
 
+export function restoreAnnouncedNews(raw, limit = 24) {
+  const maxItems = safeLimit(limit, 24);
+  if (maxItems === 0) return [];
+  const records = parseArray(raw)
+    .filter(value => value && typeof value === "object" && !Array.isArray(value) && typeof value.topicKey === "string" && value.topicKey.trim().length > 0 && value.topicKey.trim().length <= 200 && typeof value.announcedAt === "string" && Number.isFinite(Date.parse(value.announcedAt)))
+    .map(value => ({ topicKey: value.topicKey.trim(), announcedAt: new Date(value.announcedAt).toISOString() }))
+    .sort((a, b) => Date.parse(a.announcedAt) - Date.parse(b.announcedAt));
+  return records.slice(-maxItems);
+}
