@@ -75,7 +75,7 @@ Nie wprowadzono deep sleep, wyłączania mikrofonu w czuwaniu ani eksperymentaln
 - Efekty twarzy są teraz czasową warstwą nad prawdziwą wizualizacją pogody. Jej stan i czas wygaśnięcia pozostają aktywne, więc efekt dotyku lub AI nie kasuje danych pogodowych.
 - Przy braku sterty na roboczy parser newsów zadanie kończy się kontrolowanym błędem i pozwala aplikacji zwolnić moduł, zamiast pozostawiać oczekiwanie bez wyniku.
 - Te poprawki są zmianami źródłowymi. Nie były wgrywane na urządzenie; potrzebują kompilacji i testu po osobnej zgodzie na flash.
-- Pomysł stanu długiego czuwania z gazetą ma wyłącznie osobną [animowaną makietę ekranu](ESP32-NEWSPAPER-PREVIEW.html). Nie dodano go do symulatora ani firmware’u; implementacja wymaga zgody użytkownika.
+- Stan długiego czuwania z gazetą został zaimplementowany w źródłach symulatora i firmware po zgodzie użytkownika. Po 2 minutach bezczynności ekran pokazuje gazetę zasłaniającą oczy; co 14 s oczy unoszą się, rozglądają i wracają za gazetę. Dotyk, KEY lub inne wykryte zdarzenie aktywności kończy ten stan. Animacja jest lokalna, nie korzysta z AI, mikrofonu ani sieci. Zmiany źródłowe nie były budowane ani wgrywane; urządzenie nadal ma poprzednią wersję. Osobna [makieta ekranu](ESP32-NEWSPAPER-PREVIEW.html) pozostaje podglądem projektu.
 
 ## Weryfikacja i test po zgodzie na wgranie
 
