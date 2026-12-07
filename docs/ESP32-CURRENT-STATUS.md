@@ -49,6 +49,8 @@ Po 2 minutach bezczynności, gdy urządzenie jest w stanie czuwania, ekran pokaz
 
 ## Zasady kontynuacji
 
+Zmiana Wi-Fi: przytrzymanie fizycznego KEY przez 3 s uruchamia `ISKRA-SETUP`; skan QR prowadzi do `http://192.168.4.1`. W aktualnym źródle formularz zachowuje klucz API, gdy pole pozostaje puste. Klucz wpisuje się przy pierwszej konfiguracji albo tylko przy chęci jego zmiany. Ta poprawka formularza nie została zbudowana ani wgrana na urządzenie.
+
 Po najnowszym wdrożeniu użytkownik potwierdził kwiatek i uśmiech przy głaskaniu. Zgłosił jednak zakończenie rozmowy po około czterech swoich wypowiedziach; log potwierdził ponowne wystąpienie błędu PONG/TX lock i automatyczny powrót połączenia po 30 s. Nie uznawać tej usterki za naprawioną ani mylić z limitem tur (takiego limitu nie ma). Szczegóły w ESP32-EFFECTS-ENERGY.md.
 
 Przygotowywać i kompilować zmiany, ale **pytać przed każdym kolejnym wgrywaniem na urządzenie**. Odpowiedź „kontynuuj” zatwierdziła ostatni konkretny pakiet, nie wszystkie przyszłe wdrożenia. JTAG jest wymagany; wybierać sprzęt po zweryfikowanym serialu, nie numerze COM.
