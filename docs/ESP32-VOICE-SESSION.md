@@ -1,21 +1,17 @@
 # Sesja głosowa ESP32
 
-## Zachowanie
+## Aktualizacja 2026-12-07 — obowiązuje zamiast starszego opisu poniżej
 
-Fizyczne naciśnięcie przycisku na Waveshare rozpoczyna sesję głosową ISKRY. Przycisk nie służy do przytrzymywania podczas mówienia. Realtime wykrywa koniec wypowiedzi, a aplikacja wysyła ją do AI. Po zakończeniu odpowiedzi mikrofon ma jeszcze 10 sekund na następną komendę. Początek kolejnej wypowiedzi zeruje odliczanie. Po 10 sekundach bez mowy aplikacja zamyka wejście mikrofonu i połączenie Realtime; następne nasłuchiwanie uruchamia dopiero kolejne naciśnięcie fizycznego przycisku.
+Fizyczny KEY rozpoczyna przyjmowanie poleceń. Po zakończeniu odtwarzania odpowiedzi przez głośnik urządzenie czeka 10 sekund na rozpoczęcie następnej wypowiedzi. Samo `response.done` nie rozpoczyna tego czasu: lokalny bufor audio i tor wyjściowy muszą zakończyć odtwarzanie. Mowa rozpoczęta przed upływem okna kontynuuje sesję; po następnej odpowiedzi powstaje nowe okno.
 
-Podczas generowania odpowiedzi wejście mikrofonu jest wyłączone, żeby ISKRA nie rozpoznawała własnego głosu. Włącza się ponownie po ukończeniu finalnej odpowiedzi, także po odpowiedzi z narzędziem. Przy anulowaniu odpowiedzi mikrofon wraca do nasłuchu bez rozpoczynania 10-sekundowego okna.
+Po upływie okna urządzenie zamyka bramkę komend i wysyłanie audio do API. Mikrofon nadal służy do lokalnego wykrywania zdarzeń otoczenia. Nie oznacza to transkrypcji ani wysyłania nagrań z czuwania. Następne bezpośrednie polecenie wymaga fizycznego przycisku.
 
-## Kontrakt firmware’u
+- Nagły hałas może natychmiast wywołać lokalną mimikę strachu i dać AI okazję do komentarza.
+- Dłuższa aktywność podobna do mowy może dać AI okazję do pytania. Detektor nie zna treści, liczby osób ani źródła dźwięku; telewizor może powodować fałszywe zdarzenia.
+- Do modelu trafia tekstowy opis zdarzenia. AI tworzy wypowiedź lub wybiera ciszę. Lokalnie zapisane zdania nie zastępują odpowiedzi modelu.
+- Samodzielna zaczepka nie otwiera okna komend. Obowiązują cisza nocna, odstępy, limity oraz ograniczenie zaczepiania po braku kontaktu.
+- Podczas własnego odtwarzania blokować detekcję otoczenia i wysyłanie mikrofonu; po odtwarzaniu uwzględnić wygaszenie echa.
 
-- GPIO przycisku ma być odczytywane z programowym debounce; numer pinu ustalić po potwierdzeniu rewizji płytki i schematu.
-- Zdarzenie `press` uruchamia jedną sesję nasłuchu. Nie utrzymywać połączenia Realtime, kiedy sesja jest zamknięta.
-- Moduł głosowy ma udostępnić firmware’owi wywołanie start/stop sesji, niezależne od logiki GPIO. Dzięki temu wejście można sprawdzać w symulatorze, zanim będzie dostępna płytka.
-- Zdarzenia Realtime `input_audio_buffer.speech_started` i `input_audio_buffer.speech_stopped` wyznaczają początek i koniec wypowiedzi. VAD automatycznie kończy bufor audio; klient tworzy odpowiedź po `speech_stopped`.
-- Dopiero po finalnym `response.done` uruchomić limit 10 000 ms. W przypadku wypowiedzi w tym oknie anulować timer i po jej odpowiedzi zacząć nowe 10 sekund.
-- Wygaśnięcie limitu zatrzymuje lokalny tor mikrofonu, zamyka połączenie i przechodzi do czuwania. Nie utrzymywać otwartego mikrofonu ani aktywnego API do następnego naciśnięcia.
+W `firmware/esp32c6` powstaje natywny szkielet ESP-IDF z lokalną maszyną stanów, detektorem heurystycznym i oczami LVGL. Integracja przycisku, audio, Wi-Fi i OpenAI pozostaje do wykonania oraz testów na urządzeniu. Symulator WebRTC nie jest dowodem działania firmware’u. Plan: [ESP32-IMPLEMENTATION-PLAN.md](ESP32-IMPLEMENTATION-PLAN.md).
 
-## Aktualny stan repozytorium
-
-Repo zawiera symulator i logikę klienta Realtime, ale nie zawiera jeszcze firmware’u ESP32 ani konfiguracji GPIO dla Waveshare ESP32-C6-Touch-AMOLED-2.16. Pin przycisku, sterownik mikrofonu/głośnika oraz szczegóły oszczędzania energii pozostają do potwierdzenia na docelowej rewizji sprzętu. Symulator służy do sprawdzania przebiegu rozmowy; jego ekranowy przycisk nie zastępuje obsługi fizycznego przycisku w firmware.
-
+Numer GPIO KEY potwierdzić w oficjalnym schemacie i zastosować debounce. Wywołania maszyny stanów serializować w zadaniu aplikacji. Obsłużyć timeout, zerwane połączenie, anulowanie, brak audio i błąd narzędzia. Audio wolno wysyłać wyłącznie w aktywnym stanie przyjmowania komend.

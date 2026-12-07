@@ -1,0 +1,12 @@
+idf_component_register(
+    SRCS
+    "lvgl_bsp.cpp"
+    PRIV_REQUIRES
+    espressif__esp_lvgl_adapter
+    waveshare__esp_lcd_touch_cst9217
+    espressif__esp_lcd_sh8601
+    port_bsp
+    lvgl__lvgl
+    main
+    INCLUDE_DIRS 
+    "./")

@@ -17,6 +17,12 @@ dist/
 *.bin
 *.dump
 *.tmp
+device-backups/
+vendor/
+firmware/**/build/
+firmware/**/build-native/
+firmware/**/managed_components/
+firmware/**/sdkconfig
 
 # Windows/macOS metadata
 Thumbs.db

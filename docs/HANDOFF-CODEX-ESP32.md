@@ -1,5 +1,17 @@
 # Kontynuacja ISKRY na ESP32 — instrukcja dla Codexa
 
+## Aktualizacja 2026-12-07 — pierwszeństwo przed opisem historycznym poniżej
+
+Podłączono nowe EMOAI: USB/base MAC **84:C7:BB:3D:7A:A0**, ESP32-C6 rev 0.2, Flash 16 MB. Chronione Tamagochi ma **84:C7:BB:3D:88:08**. Każde wywołanie JTAG musi wskazywać dokładny serial EMOAI. Nie wybierać sprzętu po samym numerze COM.
+
+Użytkownik zatwierdził implementację i zależności oficjalnego przykładu Waveshare, polecił JTAG oraz zezwolił na potrzebne dodatkowe skille/wtyczki. ESP-IDF 5.5.2 jest już zainstalowany. Natywny szkielet powstaje w `firmware/esp32c6`; jego `main.cpp` jest wyłącznie próbą uruchomienia ekranu, nie gotowym urządzeniem AI. Nie wgrywać jako ukończonego produktu.
+
+Pierwszy odczyt JTAG całych 16 MB zakończył się pomyślnie. Drugi odczyt i porównanie kopii są w toku; nie zakładać zgodności bez lokalnego manifestu i ponownego sprawdzenia SHA-256. Kopie w `device-backups` są prywatne i wyłączone z Git. Przed zapisem wymagane dwie zgodne kopie. Skrypt `firmware/esp32c6/Restore.ps1` nie był sprawdzany przez rzeczywiste przywrócenie.
+
+Aktualne wymagania sesji są w [ESP32-VOICE-SESSION.md](ESP32-VOICE-SESSION.md), a plan w [ESP32-IMPLEMENTATION-PLAN.md](ESP32-IMPLEMENTATION-PLAN.md). **Po 10 sekundach zamykamy komendy, pozostawiamy lokalną analizę otoczenia.** Timer startuje po rzeczywistym końcu odtwarzania. Zaczepka AI nie otwiera komend. Model dostaje opis zdarzenia, nie nagranie rozmów otoczenia. Wymagania te zastępują starsze stwierdzenia o całkowitym wyłączeniu mikrofonu w czuwaniu.
+
+Niższe sekcje opisują także historyczny symulator; twierdzenie o braku katalogu firmware jest już nieaktualne. Nadal brak potwierdzonego działania rozmowy i mimiki na płytce.
+
 ## Najpierw przeczytaj
 
 Pracuj wyłącznie w repozytorium `PiotrM1974/EMOAI`. Ten dokument jest bieżącym handoffem dla kolejnej sesji Codexa. Przed zmianami sprawdź stan gałęzi i przeczytaj `README.md`, `docs/PRZEKAZANIE.md`, `docs/ESP32-VOICE-SESSION.md`, `docs/ANALIZA-EMO.md` oraz `contracts/iskra.json`. Informacje z symulatora traktuj jako projekt i kontrakt zachowania, nie jako działający firmware.
@@ -45,4 +57,3 @@ Pracuj wyłącznie w repozytorium `PiotrM1974/EMOAI`. Ten dokument jest bieżąc
 ## Prompt do wklejenia w nowym czacie Codexa
 
 > Kontynuuj projekt ISKRA w repozytorium EMOAI, zgodnie z `docs/HANDOFF-CODEX-ESP32.md`. Pracuj wyłącznie nad przygotowaniem i implementacją na Waveshare ESP32-C6-Touch-AMOLED-2.16; nie rozwijaj aplikacji tabletowej ani innych projektów. Najpierw sprawdź stan repo i przeczytaj wskazane dokumenty. Zweryfikuj specyfikację sprzętu w oficjalnych źródłach, potem wykonaj następny niezależny krok w repo. AI przez API OpenAI pozostaje silnikiem każdej rozmowy; zachowaj ustalone zachowania, w tym start nasłuchu fizycznym przyciskiem i 10 sekund na kolejną komendę po odpowiedzi. Nie wymyślaj pinoutu, nie deklaruj testu sprzętowego bez płytki, nie instaluj zależności bez mojej zgody i nie zapisuj sekretów. Na końcu zsynchronizuj zmiany z EMOAI i podaj dokładnie, co zostało zweryfikowane.
-

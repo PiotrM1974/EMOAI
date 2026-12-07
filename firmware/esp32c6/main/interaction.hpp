@@ -1,0 +1,80 @@
+#pragma once
+#include <stdint.h>
+
+namespace iskra {
+enum class Mode { Ambient, Listening, Thinking, Speaking, FollowUp };
+enum class Stimulus { None, LoudNoise, SpeechActivity, Idle, Touch, Motion };
+
+// Monotonic milliseconds; all calls are serialized by the application task.
+struct Interaction {
+    Mode mode = Mode::Ambient;
+    bool command_session = false;
+    uint64_t deadline = 0;
+    uint64_t suppress_until = 0;
+    uint64_t last_contact = 0;
+    uint64_t next_proactive = 30ULL * 60 * 1000;
+    unsigned unsolicited_today = 0;
+    int day_key = -1;
+
+    constexpr void key(uint64_t now) {
+        command_session = true;
+        mode = Mode::Listening;
+        deadline = now + 30000;
+        last_contact = now;
+    }
+    constexpr bool accepts_commands() const {
+        return command_session && (mode == Mode::Listening || mode == Mode::FollowUp);
+    }
+    constexpr bool speech_start(uint64_t now) {
+        if (deadline && now >= deadline) { close(now); return false; }
+        if (!accepts_commands()) return false;
+        mode = Mode::Listening;
+        deadline = now + 60000; // Bound a stuck input/VAD turn.
+        last_contact = now;
+        return true;
+    }
+    constexpr void submitted() { if (command_session) { mode = Mode::Thinking; deadline = 0; } }
+    constexpr void speaking() { mode = Mode::Speaking; deadline = 0; }
+    // Must be called after the output queue AND hardware audio have drained.
+    constexpr void playback_finished(uint64_t now) {
+        suppress_until = now + 800;
+        mode = command_session ? Mode::FollowUp : Mode::Ambient;
+        deadline = command_session ? now + 10000 : 0;
+    }
+    constexpr void close(uint64_t now) {
+        command_session = false; mode = Mode::Ambient; deadline = 0;
+        suppress_until = now + 800;
+    }
+    constexpr bool tick(uint64_t now) {
+        if (deadline && now >= deadline) { close(now); return true; }
+        return false;
+    }
+    constexpr bool ambient_enabled(uint64_t now) const {
+        return mode == Mode::Ambient && now >= suppress_until;
+    }
+    constexpr bool may_initiate(uint64_t now, bool enabled, bool quiet, bool connected, int today) {
+        if (today != day_key) { day_key = today; unsolicited_today = 0; }
+        return ambient_enabled(now) && enabled && !quiet && connected &&
+            now >= next_proactive && unsolicited_today < 3;
+    }
+    constexpr void initiated(uint64_t now) {
+        ++unsolicited_today;
+        // Less insistent after long inactivity. Never opens a command window.
+        next_proactive = now + (now - last_contact >= 3600000 ? 7200000 : 1800000);
+        mode = Mode::Thinking; command_session = false; deadline = 0;
+    }
+};
+
+constexpr bool verify_gate() {
+    Interaction s;
+    if (s.speech_start(1)) return false;
+    s.key(1000); s.submitted(); s.speaking(); s.playback_finished(5000);
+    if (!s.accepts_commands() || s.tick(14999)) return false;
+    if (!s.speech_start(14999) || s.tick(15000)) return false;
+    s.submitted(); s.playback_finished(20000);
+    if (!s.tick(30000) || s.accepts_commands()) return false;
+    s.initiated(40000); s.speaking(); s.playback_finished(45000);
+    return !s.accepts_commands() && s.mode == Mode::Ambient;
+}
+static_assert(verify_gate(), "Physical key and follow-up gate regression");
+}
