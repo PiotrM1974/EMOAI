@@ -49,6 +49,10 @@ Po 2 minutach bezczynności, gdy urządzenie jest w stanie czuwania, ekran pokaz
 
 ## Zasady kontynuacji
 
+## Kompilacja po błędzie DLL — 2026-12-07
+
+Standardowy toolchain GCC nie uruchamia się na Windows: `g++`, `gcc`, `objdump` i `gcc-ar` zgłaszają „nieprawidłową relokację biblioteki DLL systemu”, również z odizolowanym `PATH`. Nie zmieniano systemowych ustawień ani instalacji GCC. Pełny firmware ESP32-C6 udało się zbudować w osobnym katalogu istniejącym Espressif Clang 19.1.2 oraz ESP-IDF 5.5.2; obraz ma 0x1ae840 B, 76% partycji aplikacji pozostaje wolne. ESP-IDF ostrzega, że Clang jest eksperymentalny i nieoficjalnie wspierany. W wyłącznie tym buildzie osobno złagodzono kilka ostrzeżeń z zewnętrznych komponentów audio/LVGL; źródeł tych komponentów nie zmieniano. To potwierdza kompilację Clangiem, nie naprawę GCC ani gotowość obrazu do wgrania. Testów nie uruchamiano i niczego nie flashowano. Trwałe przywrócenie standardowego budowania wymaga naprawy lub ponownej instalacji toolchainu GCC.
+
 Zmiana Wi-Fi: przytrzymanie fizycznego KEY przez 3 s uruchamia `ISKRA-SETUP`; skan QR prowadzi do `http://192.168.4.1`. W aktualnym źródle formularz zachowuje klucz API, gdy pole pozostaje puste. Klucz wpisuje się przy pierwszej konfiguracji albo tylko przy chęci jego zmiany. Ta poprawka formularza nie została zbudowana ani wgrana na urządzenie.
 
 Po najnowszym wdrożeniu użytkownik potwierdził kwiatek i uśmiech przy głaskaniu. Zgłosił jednak zakończenie rozmowy po około czterech swoich wypowiedziach; log potwierdził ponowne wystąpienie błędu PONG/TX lock i automatyczny powrót połączenia po 30 s. Nie uznawać tej usterki za naprawioną ani mylić z limitem tur (takiego limitu nie ma). Szczegóły w ESP32-EFFECTS-ENERGY.md.
