@@ -47,7 +47,7 @@ static esp_err_t save(httpd_req_t *r) {
     }
     cJSON *j=cJSON_ParseWithLength(body,have);
     Settings next=self->settings;
-    auto key=cJSON_GetObjectItemCaseSensitive(j,"api_key");
+    auto key=j?cJSON_GetObjectItemCaseSensitive(j,"api_key"):nullptr;
     bool key_ok=!key || (cJSON_IsString(key) && key->valuestring && strlen(key->valuestring)<sizeof next.api_key);
     if(key_ok && cJSON_IsString(key) && *key->valuestring) strcpy(next.api_key,key->valuestring);
     bool valid=j && copy_field(j,"ssid",next.ssid,sizeof next.ssid)
@@ -57,7 +57,7 @@ static esp_err_t save(httpd_req_t *r) {
         && strlen(next.api_key)>=20 && valid_token(next.api_key)
         && (!*next.password || (strlen(next.password)>=8 && strlen(next.password)<=63));
     for(const char *p=next.model;*p;++p) if(!((*p>='a'&&*p<='z')||(*p>='0'&&*p<='9')||*p=='-'||*p=='.')) valid=false;
-    next.proactive=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"proactive"));
+    next.proactive=j && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"proactive"));
     cJSON_Delete(j); memset(body,0,sizeof body);
     if(!valid) { memset(next.api_key,0,sizeof next.api_key); return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Sprawdz nazwe sieci, haslo, klucz i model."); }
     nvs_handle_t nvs; esp_err_t err=nvs_open("iskra",NVS_READWRITE,&nvs);
