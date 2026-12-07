@@ -54,7 +54,10 @@ static void face(const char *name,uint32_t duration=2500,float intensity=1,float
 static bool effect(const char *name,uint32_t duration=3500){
     if(!name||duration<500||duration>8000||Lvgl_lock(100)!=ESP_OK)return false;
     bool ok=false;auto now=uint32_t(ms());
-    if(FaceEffects::known(name)){weather_visual.clear();ok=effects.set(name,duration,now);}
+    if(FaceEffects::known(name)){
+        ok=effects.set(name,duration,now);
+        if(ok&&strcmp(name,"none"))effects.bring_to_front();
+    }
     else {
         const char *names[]={"weather-sun","weather-clouds","weather-rain","weather-wind","weather-storm","weather-snow","weather-mixed"};
         const int codes[]={0,3,63,3,95,73,1};
