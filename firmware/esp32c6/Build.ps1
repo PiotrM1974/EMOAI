@@ -2,7 +2,7 @@ param([string]$EspressifRoot = 'C:/Espressif', [string]$ProjectDirectory = $PSSc
 $ErrorActionPreference = 'Stop'
 $tools = Join-Path $EspressifRoot 'tools'
 $env:IDF_PATH = Join-Path $EspressifRoot 'v5.5.2/esp-idf'
-$env:IDF_TOOLS_PATH = $tools
+$env:IDF_TOOLS_PATH = $EspressifRoot
 $env:IDF_PYTHON_ENV_PATH = "$tools/python/v5.5.2/venv"
 $env:ESP_ROM_ELF_DIR = "$tools/esp-rom-elfs/20241011"
 $env:PYTHONUTF8 = '1'
