@@ -15,6 +15,8 @@ Kontynuować wyłącznie EMOAI dla Waveshare ESP32-C6-Touch-AMOLED-2.16. Nie roz
 
 ## Ważne ograniczenia
 
+Przygotowano **niewgrany** [pakiet poprawki głosu po narzędziach i transportu](ESP32-RESPONSE-TRANSPORT-FIX.md): do czterech kontynuacji narzędzi, potem jedna próba odpowiedzi audio bez narzędzi, osobny limit pogody; ograniczenie blokującego zapisu TLS i wyższy priorytet WebSocket. Testy nowej polityki i kompilacja przechodzą. Błędy z ostatniego testu sprzętowego pozostają niepotwierdzone jako naprawione do czasu osobnej zgody na JTAG i powtórzenia rozmowy. Bieżące build-native/emoai.bin jest nowym kandydatem; deployment-manifest.json nadal opisuje poprzednio wgraną wersję.
+
 Użytkownik w najnowszym teście nie zauważył ucinania mowy, ale dwie pierwsze prośby o pogodę pokazały jedynie ikonę; dopiero trzecia dała głos. Log potwierdza trzy wyniki pogody i pierwsze zalogowane PCM po trzecim. To osobny niezaliczony test kontynuacji odpowiedzi po narzędziu, niezależny od późniejszych błędów transportu.
 
 Najnowsza runda [testów 2026-12-07](ESP32-TESTS-2026-12-07.md): 35 testów Node oraz 23 asercje constexpr PASS, w tym dodany test 100 tur. **Test rozmowy na urządzeniu FAIL**: odtworzono timeouty blokady TX dla PING i PONG oraz zamknięcie sesji po około 101 s od KEY, bez zarejestrowanego rozłączenia Wi-Fi. Nie uznawać poprawki Wi-Fi za naprawę transportu API. W tej rundzie nie wgrywano firmware.

@@ -17,6 +17,7 @@ struct AiEvent {
 };
 class Realtime {
     esp_websocket_client_handle_t ws_=nullptr;
+    esp_transport_handle_t tls_transport_=nullptr, ws_transport_=nullptr;
     SemaphoreHandle_t send_lock_=nullptr;
     QueueHandle_t events_=nullptr;
     StreamBufferHandle_t audio_=nullptr;
@@ -40,7 +41,7 @@ public:
     void stop();
     bool send(const char *json);
     bool append(const int16_t *mono,size_t samples);
-    bool response(const char *instructions=nullptr);
+    bool response(const char *instructions=nullptr,bool speech_only=false);
     bool stimulus(const char *description);
     bool context(const char *description);
     bool tool_result(const char *call_id,const char *result);

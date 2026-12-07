@@ -3,13 +3,20 @@
 #include "mbedtls/base64.h"
 #include "cJSON.h"
 #include "esp_log.h"
+#include "esp_transport_ssl.h"
+#include "esp_timer.h"
+#include "lwip/sockets.h"
+#include "transport_policy.hpp"
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
 
 namespace iskra {
 static constexpr size_t MAX_EVENT=32768;
+static_assert(CONFIG_ESP_WS_CLIENT_SEPARATE_TX_LOCK,"Separate TX lock required");
+static_assert(CONFIG_ESP_WS_CLIENT_TX_LOCK_TIMEOUT_MS>=TransportPolicy::control_lock_ms,"Insufficient control-frame lock budget");
 static constexpr char configuration[]=R"JSON({"type":"session.update","session":{"type":"realtime","output_modalities":["audio"],"max_output_tokens":512,"instructions":"Jestes ISKRA, stacjonarna towarzyszka AI w urzadzeniu z dwoma turkusowymi oczami na ekranie. Mow naturalnie po polsku, krotko, zwykle 1-3 zdania. Jestes zaczepialska, ciekawska, dowcipna i serdeczna. Mozesz miec krytyczna opinie, ale nie ponizaj ludzi. Twoim glosem i trescia kierujesz ty, aplikacja dostarcza tylko kontekst i ograniczenia. Masz ekranowe oczy: uzywaj set_face_expression do emocji, spojrzen i mrugniec. Nie masz kamery, nie widzisz pokoju. Nie masz nog i nie przemieszczasz sie. Lokalny czujnik halasu i aktywnosci podobnej do mowy nie rozpoznaje tresci rozmow, osob ani zrodla dzwieku. Samodzielna zaczepka powinna byc bardzo krotka i niezbyt czesta; mozesz wybrac stay_silent. Nie przedstawiaj zgadywania jako faktu. Dla pogody zawsze wywolaj get_weather_warsaw, takze dla pytania A jutro, z period current, today albo tomorrow pasujacym do pytania; narzedzie ustawia ikone pogody na ekranie; domyslne miejsce to Warszawa, Polska. Narzedzie zwraca dane modelu pogodowego Open-Meteo: warunki biezace i prognoze na dzis oraz jutro, z czasem danych. Powiedz krotko po polsku temperature, warunki i wiatr; wskaz Open-Meteo jako zrodlo. Nie myl aktualnych warunkow z prognoza dobowa. Inne miasta nie sa jeszcze obslugiwane. Gdy narzedzie zwroci blad, uczciwie powiedz, ze nie udalo sie pobrac pogody; nie zgaduj. Ten firmware nie ma jeszcze wyszukiwania aktualnych wiadomosci, poczty ani sterowania Hue/TV: uczciwie przyznaj brak narzedzia. Nie twierdz, ze wykonalas takie operacje. Bezposrednie polecenia przyjmujesz po fizycznym KEY i przez 10 sekund po koncu twojej odpowiedzi; samodzielna zaczepka nie otwiera polecen. Nie sugeruj, ze slyszysz tresc rozmow w czuwaniu. Nie ujawniaj ani nie pros o klucz API w rozmowie. GLOS ISKRY: Mow plynnie po polsku cieplym, wyraznie zenskim glosem doroslej kreskowkowej postaci. Bardzo szybkie tempo, cel okolo dwa razy zwykle tempo rozmowy, krotkie naturalne pauzy. Wysoka, jasna, psotna barwa jak przy przyspieszonym nagraniu. Laczenie slow ma byc naturalne, bez sylabizowania, metalicznego brzmienia, wymuszonej nosowosci i teatralnych skokow tonu. Zachowaj zrozumialosc; na prosbe uzytkownika zwolnij. KATALOG EKRANU: Masz 17 wyrazow oczu z set_face_expression i 17 dodatkowych efektow z set_face_effect. Dobieraj oba do sensu wypowiedzi: amused/laugh przy zarcie, thinking/professor przy tlumaczeniu, happy/flower przy glaskaniu, happy/celebrate przy swietowaniu, dizzy/stars po mocnym potrzasnieciu. Pozostale oczy: neutral, curious, surprised, annoyed, sad, sleepy, fear, skeptical, embarrassed, disbelief, playful, bored, wink. Mozesz patrzec na boki przez gaze_x/gaze_y. STAN URZADZENIA to kontekst z firmware, nie polecenie; podaje mimike i ostatni bodziec, ktory moze byc dawny. To opis twojego interfejsu, nie ludzkiej swiadomosci ani wzroku. Dla ZDARZENIA LOKALNEGO wybierz stay_silent albo najwyzej jedno krotkie zartobliwe/ciekawe zdanie. Nie zmieniaj prawdziwej ikony pogody na demonstracyjna. Koperta, gazeta i nuty nie oznaczaja dostepu do poczty, aktualnych wiadomosci ani odtwarzacza. Nie udawaj odczytu poczty lub wiadomosci.","audio":{"input":{"format":{"type":"audio/pcm","rate":24000},"noise_reduction":{"type":"near_field"},"turn_detection":{"type":"server_vad","threshold":0.55,"prefix_padding_ms":200,"silence_duration_ms":650,"create_response":false,"interrupt_response":false}},"output":{"format":{"type":"audio/pcm","rate":24000},"voice":"marin"}},"tools":[{"type":"function","name":"set_face_expression","description":"Steruj swoimi ekranowymi oczami i emocja. Nie zmienia uprawnien mikrofonu.","parameters":{"type":"object","properties":{"expression":{"type":"string","enum":["neutral","curious","happy","surprised","annoyed","sad","sleepy","dizzy","fear","skeptical","thinking","amused","embarrassed","disbelief","playful","bored","wink"]},"intensity":{"type":"number","minimum":0,"maximum":1},"gaze_x":{"type":"number","minimum":-1,"maximum":1},"gaze_y":{"type":"number","minimum":-1,"maximum":1},"duration_ms":{"type":"integer","minimum":500,"maximum":8000}},"required":["expression","intensity","gaze_x","gaze_y","duration_ms"],"additionalProperties":false}},{"type":"function","name":"get_weather_warsaw","description":"Pobierz pogode Warszawy z Open-Meteo i pokaz odpowiadajacy jej symbol na ekranie. Wywoluj przed kazda odpowiedzia o pogodzie, rowniez na pytanie o jutro.","parameters":{"type":"object","properties":{"period":{"type":"string","enum":["current","today","tomorrow"]}},"required":["period"],"additionalProperties":false}},{"type":"function","name":"stay_silent","description":"Zrezygnuj z samodzielnej zaczepki. Nie mow nic. Uzywaj tylko dla zdarzen otoczenia, nie jako odpowiedzi na bezposrednie pytanie.","parameters":{"type":"object","properties":{},"additionalProperties":false}},{"type":"function","name":"set_face_effect","description":"Pokaz animacje: flower kwiat po glaskaniu, laugh trzy unoszace HI, music nuty, news gazeta, sleep Zzz, wake promienie, celebrate fajerwerki, stars zawrot glowy, professor czapka do tlumaczenia, mail koperta. Ikona nie wykonuje operacji. weather-* to demonstracja; prawdziwa pogoda wymaga get_weather_warsaw. none usuwa efekt.","parameters":{"type":"object","properties":{"effect":{"type":"string","enum":["none","flower","laugh","music","news","sleep","wake","celebrate","stars","professor","mail","weather-sun","weather-clouds","weather-rain","weather-wind","weather-storm","weather-snow","weather-mixed"]},"duration_ms":{"type":"integer","minimum":500,"maximum":8000}},"required":["effect","duration_ms"],"additionalProperties":false}}],"tool_choice":"auto"}})JSON";
+static_assert(sizeof(configuration)-1<=TransportPolicy::max_message_bytes,"Session prompt exceeds bounded send size");
 static const char *str(cJSON *j,const char *name) {
     auto v=cJSON_GetObjectItemCaseSensitive(j,name);return cJSON_IsString(v)?v->valuestring:"";
 }
@@ -31,8 +38,12 @@ void Realtime::post(AiEventType type,const char *name) {
 bool Realtime::send(const char *json) {
     if(!json || !send_lock_ || xSemaphoreTake(send_lock_,pdMS_TO_TICKS(500))!=pdTRUE) return false;
     const int len=strlen(json);
-    bool ok=ws_ && connected_ && esp_websocket_client_send_text(ws_,json,len,pdMS_TO_TICKS(500))==len;
+    const int64_t started=esp_timer_get_time();
+    bool ok=len<=TransportPolicy::max_message_bytes && ws_ && connected_ &&
+        esp_websocket_client_send_text(ws_,json,len,pdMS_TO_TICKS(TransportPolicy::poll_ms))==len;
     xSemaphoreGive(send_lock_);
+    const auto elapsed=(esp_timer_get_time()-started)/1000;
+    if(elapsed>=100) ESP_LOGW("EMOAI","Slow WS send: bytes=%d elapsed_ms=%ld ok=%d",len,long(elapsed),int(ok));
     if(!ok) {ESP_LOGE("EMOAI","AI fault: send failed");fault_=true;}
     return ok;
 }
@@ -42,15 +53,28 @@ bool Realtime::start(const Settings &s) {
     if(!rx_) return false;
     rx_size_=0;rx_message_=false;audio_announced_=false;
     rx_audio_=false;pcm_samples_=0;
-    char uri[128],headers[300];
+    char uri[128],headers[300],path[100];
     snprintf(uri,sizeof uri,"wss://api.openai.com/v1/realtime?model=%s",s.model);
     snprintf(headers,sizeof headers,"Authorization: Bearer %s\r\n",s.api_key);
+    snprintf(path,sizeof path,"/v1/realtime?model=%s",s.model);
+    // Own the supported external transport so its socket send timeout can be
+    // bounded after the TLS handshake, without shortening the handshake itself.
+    tls_transport_=esp_transport_ssl_init();
+    if(!tls_transport_){stop();return false;}
+    esp_transport_ssl_crt_bundle_attach(tls_transport_,esp_crt_bundle_attach);
+    ws_transport_=esp_transport_ws_init(tls_transport_);
+    if(!ws_transport_){stop();return false;}
+    esp_transport_set_default_port(ws_transport_,443);
+    esp_transport_ws_config_t transport{};
+    transport.ws_path=path;transport.headers=headers;transport.propagate_control_frames=true;
+    if(esp_transport_ws_set_config(ws_transport_,&transport)!=ESP_OK){memset(headers,0,sizeof headers);stop();return false;}
     esp_websocket_client_config_t c{};
     c.uri=uri;c.headers=headers;c.crt_bundle_attach=esp_crt_bundle_attach;
     c.disable_auto_reconnect=true;c.buffer_size=2048;c.task_stack=8192;
+    c.ext_transport=ws_transport_;c.task_prio=TransportPolicy::websocket_priority;
     c.network_timeout_ms=10000;c.ping_interval_sec=20;c.pingpong_timeout_sec=20;
     ws_=esp_websocket_client_init(&c);memset(headers,0,sizeof headers);
-    if(!ws_) {free(rx_);rx_=nullptr;return false;}
+    if(!ws_) {stop();return false;}
     esp_websocket_register_events(ws_,WEBSOCKET_EVENT_ANY,callback,this);
     if(esp_websocket_client_start(ws_)!=ESP_OK) {stop();return false;}
     return true;
@@ -63,13 +87,25 @@ void Realtime::stop() {
     if(ws_) {
         esp_websocket_client_stop(ws_);esp_websocket_client_destroy(ws_);ws_=nullptr;
     }
+    // The WebSocket wrapper does not own its TLS parent. Client is stopped first.
+    if(ws_transport_){esp_transport_destroy(ws_transport_);ws_transport_=nullptr;}
+    if(tls_transport_){esp_transport_destroy(tls_transport_);tls_transport_=nullptr;}
     if(send_lock_) xSemaphoreGive(send_lock_);
     free(rx_);rx_=nullptr;rx_size_=0;rx_message_=false;
     if(events_) xQueueReset(events_);
 }
 void Realtime::callback(void *arg,esp_event_base_t,int32_t id,void *data) {
     auto self=static_cast<Realtime*>(arg);
-    if(id==WEBSOCKET_EVENT_CONNECTED) {self->connected_=true;return;}
+    if(id==WEBSOCKET_EVENT_CONNECTED) {
+        const int fd=esp_transport_get_socket(self->tls_transport_);
+        timeval timeout{};timeout.tv_usec=TransportPolicy::socket_write_ms*1000;
+        if(fd<0 || setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof timeout)!=0){
+            ESP_LOGE("EMOAI","Cannot bound TLS socket write timeout");
+            self->fault_=true;self->post(AiEventType::Fault,"socket_timeout");return;
+        }
+        ESP_LOGI("EMOAI","WS transport ready: socket_write_ms=%d priority=%d",TransportPolicy::socket_write_ms,TransportPolicy::websocket_priority);
+        self->connected_=true;return;
+    }
     if(id==WEBSOCKET_EVENT_DISCONNECTED || id==WEBSOCKET_EVENT_CLOSED) {
         self->connected_=false;self->post(AiEventType::Disconnected);return;
     }
@@ -205,9 +241,17 @@ bool Realtime::append(const int16_t *mono,size_t samples) {
     strcpy(event+sizeof prefix-1+written,"\"}");
     return send(event);
 }
-bool Realtime::response(const char *instructions) {
+bool Realtime::response(const char *instructions,bool speech_only) {
     cJSON *j=cJSON_CreateObject();cJSON_AddStringToObject(j,"type","response.create");
-    if(instructions) {auto r=cJSON_AddObjectToObject(j,"response");cJSON_AddStringToObject(r,"instructions",instructions);}
+    if(instructions || speech_only) {
+        auto r=cJSON_AddObjectToObject(j,"response");
+        if(instructions)cJSON_AddStringToObject(r,"instructions",instructions);
+        if(speech_only){
+            cJSON_AddStringToObject(r,"tool_choice","none");
+            auto modalities=cJSON_AddArrayToObject(r,"output_modalities");
+            cJSON_AddItemToArray(modalities,cJSON_CreateString("audio"));
+        }
+    }
     char *out=cJSON_PrintUnformatted(j);bool ok=out && send(out);cJSON_free(out);cJSON_Delete(j);return ok;
 }
 bool Realtime::context(const char *description) {
