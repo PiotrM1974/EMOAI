@@ -10,6 +10,7 @@
 #include "news.hpp"
 #include "weather_visual.hpp"
 #include "face_effects.hpp"
+#include "newspaper_visual.hpp"
 #include "sensory.hpp"
 #include "lvgl_bsp.h"
 #include "power_bsp.h"
@@ -30,6 +31,7 @@ static RTC_DATA_ATTR bool setup_next_boot=false;
 static Eyes eyes;
 static WeatherVisual weather_visual;
 static FaceEffects effects;
+static NewspaperVisual newspaper;
 static std::atomic<bool> quiet_render{false};
 static const char *last_sensory="none";
 static lv_obj_t *status=nullptr;
@@ -41,10 +43,10 @@ static News news;
 static Interaction state;
 static uint64_t ms(){return esp_timer_get_time()/1000;}
 static void render(lv_timer_t *timer){
-    auto now=uint32_t(ms());eyes.draw(now);weather_visual.draw(now);effects.draw(now);
+    auto now=uint32_t(ms());eyes.draw(now);weather_visual.draw(now);effects.draw(now);newspaper.draw(now,eyes);
     // Idle scanning and blinking are motion too, even without an AI expression.
     // Keep them at the active cadence; save redraws only between movements.
-    uint32_t period=quiet_render&&!eyes.moving(now)&&!effects.active()&&!weather_visual.active()?66:33;
+    uint32_t period=quiet_render&&!eyes.moving(now)&&!effects.active()&&!weather_visual.active()&&!newspaper.moving(now)?66:33;
     static uint32_t previous=33;if(previous!=period){lv_timer_set_period(timer,period);previous=period;}
 }
 static void show(const char *text){if(Lvgl_lock(100)==ESP_OK){lv_label_set_text(status,text);Lvgl_unlock();}}
@@ -85,7 +87,7 @@ static bool apply_effect(const char *arguments){
     cJSON_Delete(j);return ok;
 }
 static void publish_gate(bool ready){
-    eyes.set_idle(state.ambient_enabled(ms()));
+    eyes.set_idle(state.ambient_enabled(ms()) && !newspaper.active());
     audio.upload_until=uint32_t(state.deadline);
     audio.unmute_at=uint32_t(state.suppress_until);
     const bool upload=ready && state.can_upload(ms());
@@ -150,7 +152,7 @@ void run(){
     Custom_PmicPortInit(bus,0x34);
     auto display=new DisplayPort(*bus,480,480);display->DisplayPort_TouchInit();Lvgl_PortInit(*display);
     if(Lvgl_lock(-1)==ESP_OK){
-        eyes.init();effects.init();status=lv_label_create(lv_screen_active());lv_obj_set_width(status,400);
+        eyes.init();effects.init();newspaper.init();status=lv_label_create(lv_screen_active());lv_obj_set_width(status,400);
         lv_obj_set_style_text_color(status,lv_color_hex(0xa0bdc4),0);
         lv_obj_set_style_text_align(status,LV_TEXT_ALIGN_CENTER,0);lv_obj_align(status,LV_ALIGN_BOTTOM_MID,0,-28);
         lv_label_set_text(status,"ISKRA / uruchamianie");lv_timer_create(render,33,nullptr);
@@ -388,6 +390,8 @@ void run(){
         publish_gate(ready && engaged);
         quiet_render=!engaged;
         if(engaged)last_activity=now;
+        const bool reading_newspaper=!engaged&&state.ambient_enabled(now)&&now-last_activity>=120000;
+        if(newspaper.active()!=reading_newspaper&&Lvgl_lock(100)==ESP_OK){newspaper.set_active(reading_newspaper,uint32_t(now));if(!reading_newspaper)eyes.set_idle_peek(0,0);Lvgl_unlock();}
         const uint8_t target_brightness=engaged||now-last_activity<120000?100:35;
         if(target_brightness!=brightness&&Lvgl_lock(100)==ESP_OK){display->Set_Backlight(target_brightness);brightness=target_brightness;Lvgl_unlock();}
         if(now-last_metrics>=60000){last_metrics=now;ESP_LOGI("EMOAI","Resources: heap=%lu min_heap=%lu display=%u%% mode=%s",(unsigned long)esp_get_free_heap_size(),(unsigned long)esp_get_minimum_free_heap_size(),unsigned(brightness),engaged?"conversation":"ambient");
