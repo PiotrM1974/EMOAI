@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ISKRA — podgląd czytania gazety</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", sans-serif; background: #081216; color: #d7e8eb; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 28px; }
+    main { width: min(100%, 560px); text-align: center; }
+    h1 { margin: 0 0 8px; font-size: clamp(20px, 4vw, 26px); font-weight: 600; letter-spacing: .01em; }
+    p { margin: 0 0 22px; color: #91aeb4; font-size: 14px; }
+    .screen { display: block; width: min(88vw, 480px); height: auto; margin: auto; background: #000; }
+    .eye-lift { animation: peek 14s ease-in-out infinite; }
+    .eye-glance { animation: glance 14s ease-in-out infinite; }
+    .eye { fill: #54eaff; transform-box: fill-box; transform-origin: center; animation: blink 14s linear infinite; }
+    .eye.right { animation-delay: .025s; }
+    .paper { transform-box: fill-box; transform-origin: center top; animation: paper-breathe 7s ease-in-out infinite; }
+    @keyframes peek {
+      0%, 69% { transform: translateY(0); }
+      72%, 84% { transform: translateY(-118px); }
+      88%, 100% { transform: translateY(0); }
+    }
+    @keyframes glance {
+      0%, 72% { transform: translateX(0); }
+      76% { transform: translateX(-8px); }
+      80% { transform: translateX(8px); }
+      84%, 100% { transform: translateX(0); }
+    }
+    @keyframes blink {
+      0%, 78%, 81%, 100% { transform: scaleY(1); }
+      79.5% { transform: scaleY(.1); }
+    }
+    @keyframes paper-breathe {
+      0%, 100% { transform: rotate(0deg) translateY(0); }
+      50% { transform: rotate(.35deg) translateY(1px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .eye-lift, .eye-glance, .eye, .paper { animation: none; }
+      .eye-lift { transform: translateY(-118px); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Iskra czyta gazetę</h1>
+    <p>Makieta ekranu 480 × 480 · cykl: czyta, zerka, wraca do lektury</p>
+    <svg class="screen" viewBox="0 0 480 480" role="img" aria-label="Turkusowe oczy Iskry od czasu do czasu zerkają znad otwartej gazety">
+      <rect width="480" height="480" fill="#000"/>
+      <g class="eye-lift">
+        <g class="eye-glance">
+          <rect class="eye" x="99" y="182" width="86" height="108" rx="24"/>
+          <rect class="eye right" x="295" y="182" width="86" height="108" rx="24"/>
+        </g>
+      </g>
+      <g class="paper">
+        <path d="M34 180 Q135 155 239 178 L239 390 Q135 366 34 397 Z" fill="#d5e3e5"/>
+        <path d="M241 178 Q346 155 446 180 L446 397 Q345 366 241 390 Z" fill="#c5d7da"/>
+        <path d="M239 178 Q240 174 241 178 L241 390 Q240 387 239 390 Z" fill="#8ba7ac"/>
+        <path d="M48 193 Q139 174 225 190 L225 201 Q137 185 48 205 Z" fill="#173943"/>
+        <path d="M255 190 Q344 174 432 193 L432 205 Q343 185 255 201 Z" fill="#173943"/>
+        <path d="M55 217 L219 217 M55 224 L184 224 M55 231 L211 231" stroke="#5d858d" stroke-width="3" stroke-linecap="round"/>
+        <rect x="55" y="245" width="69" height="74" rx="2" fill="#54eaff"/>
+        <path d="M62 305 L81 274 L94 291 L105 263 L118 305 Z" fill="#173943"/>
+        <path d="M137 247 L218 247 M137 255 L218 255 M137 263 L209 263 M137 279 L218 279 M137 287 L218 287 M137 295 L211 295 M137 311 L218 311 M55 331 L219 331 M55 339 L210 339 M55 347 L219 347 M55 355 L176 355" stroke="#5d858d" stroke-width="3" stroke-linecap="round"/>
+        <path d="M258 217 L425 217 M258 224 L407 224 M258 231 L425 231 M258 247 L425 247 M258 255 L411 255 M258 263 L425 263 M258 279 L425 279 M258 287 L412 287 M258 295 L425 295 M258 311 L425 311 M258 319 L409 319 M258 331 L425 331 M258 339 L406 339 M258 347 L425 347 M258 355 L390 355" stroke="#5d858d" stroke-width="3" stroke-linecap="round"/>
+        <path d="M34 180 Q135 155 239 178 L239 390 Q135 366 34 397 Z M241 178 Q346 155 446 180 L446 397 Q345 366 241 390 Z" fill="none" stroke="#edf6f6" stroke-width="4"/>
+      </g>
+    </svg>
+  </main>
+</body>
+</html>
