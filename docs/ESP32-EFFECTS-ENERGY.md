@@ -1,0 +1,78 @@
+# ESP32: komplet efektów i optymalizacja — pakiet do zatwierdzenia
+
+Data: 2026-12-07. Wyłącznie EMOAI, Waveshare ESP32-C6-Touch-AMOLED-2.16.
+**Zmiany w źródłach, nie wgrane. Przed JTAG wymagana nowa zgoda użytkownika.**
+
+## Audyt wiadomości z Polski i świata
+
+Przyczyna braku aktualności: natywny Realtime nie ma narzędzia `get_news` ani dostępu do wyszukiwarki. Prompt jawnie zabrania udawania takiego dostępu. To nie jest dowód błędu klucza API. Implementacja wiadomości w symulatorze nie działa automatycznie na ESP32. Niniejszy pakiet dodaje obrazek gazety, ale nie pobieranie wiadomości. Potrzebny osobny, ograniczony pamięciowo klient HTTPS z kontrolą źródeł i dat; nie wolno zastępować go wiedzą modelu z treningu. Poczta, odtwarzacz i integracje domowe również nie powstają przez dodanie ich ikon.
+
+## Audyt i uzupełnienie emotek
+
+Na wcześniej wgranym urządzeniu kwiatka nie było: dotyk uruchamiał tylko uśmiech, bez rozpoznawania przesuwania palca. Brakowało wszystkich dziesięciu niepogodowych nakładek z kontraktu. Nowy `FaceEffects` rysuje je proceduralnie, bez bitmap, nowych bibliotek i karty pamięci.
+
+| Efekt | Przygotowana realizacja |
+|---|---|
+| flower | Obracające się płatki, środek, łodyga i liść; delikatne kołysanie |
+| laugh | Trzy oddzielne HI, malejące i unoszące się niezależnie, bez dymku |
+| music | Trzy poruszające się nuty |
+| news | Ikona gazety |
+| sleep | Unoszące się Z/z/z |
+| wake | Pulsujące promienie |
+| celebrate | Trzy przesunięte w fazie wybuchy fajerwerków |
+| stars | Pięć orbitujących gwiazdek |
+| professor | Fioletowe profesorskie nakrycie głowy z chwostem |
+| mail | Koperta |
+| weather-sun | Słońce |
+| weather-clouds | Chmury |
+| weather-rain | Chmury i deszcz po bokach oczu |
+| weather-wind | Chmury i oznaczenia wiatru |
+| weather-storm | Deszcz, chmury i błyskawica |
+| weather-snow | Chmury i płatki śniegu |
+| weather-mixed | Demonstracja słońca, chmur, deszczu i wiatru |
+
+`none` usuwa nakładkę. Demonstracyjne efekty pogody są oznaczone „Animacja / nie pomiar pogody”. Rzeczywista pogoda nadal używa zweryfikowanego wyniku Open-Meteo oraz właściwego okresu i temperatury. Zwykłe słońce nie włącza deszczu. Dostępne też księżyc i mgła dobierane z danych pogodowych. Pogoda i pozostałe nakładki zastępują się, aby nie nakładać sprzecznych obrazków.
+
+Oczy: neutral, curious, happy, surprised, annoyed, sad, sleepy, dizzy, fear, skeptical, thinking, amused, embarrassed, disbelief, playful, bored, wink. Wcześniej trzy pary wyglądały identycznie: amused/happy, skeptical/annoyed i bored/sleepy; teraz różnią się geometrią lub ruchem. Dizzy zachowuje kołysanie, dodaje orbitę 20% szybszą od poprzedniego natywnego ruchu i kończy poziomym otrząśnięciem. Nie jest to dowód zgodności 1:1 z komercyjnym EMO.
+
+## Reakcje i dostęp AI
+
+- Kliknięcie i głaskanie: uśmiech + kwiat. Głaskanie wymaga przesuwania palca przez co najmniej 300 ms i sumy drogi 65 jednostek po osiach; nieruchomy dotyk nie jest głaskaniem. Powtórki ograniczone odstępem 1,8 s.
+- Przechylenie w lewo/prawo: spojrzenie w stronę przechylenia.
+- Potrząśnięcie: zaskoczenie; dwie mocne składowe przyspieszenia: zawrót głowy i gwiazdki, z ograniczeniem powtórek.
+- Ruch i późniejsze uspokojenie: reakcja na możliwe podniesienie/odłożenie. IMU nie potwierdza pewnie kontaktu z podłożem. Orientację osi i progi trzeba sprawdzić na fizycznym egzemplarzu.
+- Głośny dźwięk: strach. Aktywność podobna do mowy i długa bezczynność zachowują dotychczasowe zasady samodzielnych zaczepek, limitów i ciszy nocnej.
+- Reakcje czujników nie zatrzymują strumienia głosu i nie otwierają mikrofonu komend.
+
+AI otrzymuje `set_face_expression` i `set_face_effect` z zamkniętymi listami nazw, walidacją i czasem 500–8000 ms. Instrukcje podają zastosowania wszystkich efektów. Przed odpowiedzią po wypowiedzi użytkownika i przed zaczepką wysyłany jest stan mimiki, aktywności pogody oraz ostatni bodziec. Ostatni bodziec może być dawny; prompt mówi o tym wprost. Model dostaje informację o interfejsie, nie wzrok ani ludzką świadomość. Efekty lokalne działają bez oczekiwania na sieć, a słowa dobiera AI. Model może odmówić zaczepki przez `stay_silent`.
+
+## Brak zaczepek — diagnoza i wybrana częstotliwość
+
+Użytkownik wybrał **okazję do zaczepki co około 15–30 minut**. Poprzedni kod liczył rozpoczęcie próby, nawet `stay_silent` lub błąd sieci, jako jedną z zaledwie trzech dziennych wypowiedzi. Dodatkowo po długiej bezczynności ustawiał przerwę 2 h. To potwierdzony błąd logiki, ale nie dowód jedynej przyczyny na urządzeniu: pasywny odczyt USB przez 20 s nie zwrócił nowych logów pozwalających ustalić zapisane ustawienie proaktywności lub aktualną blokadę.
+
+Nowa wersja liczy pierwsze audio zaczepki, raz na samodzielną sesję. Milczenie/błąd nie zużywa licznika. Kolejna próba po milczeniu najwcześniej za 15 min; po rozpoczęciu audio losowy odstęp 15–30 min. Pierwsza okazja z bezczynności po 15 min od kontaktu. Limit 56 wypowiedzi odpowiada maksymalnie jednej na 15 min w 14-godzinnym oknie dziennym; AI nadal może milczeć. Wciąż obowiązują: włączona opcja, cisza nocna 22–08, gotowe połączenie, brak rozmowy i brak odtwarzania. Nie wysyłamy próby do niegotowej sesji. Log diagnostyczny pokazuje ustawienie, ciszę nocną, Wi-Fi, gotowość, licznik i czas blokady, bez sekretów. Rzeczywista częstotliwość zależy też od decyzji AI i dostępności sieci. Licznik jest w RAM, nie przetrwa restartu.
+
+## Optymalizacje szybkości i energii
+
+- Pozostaje gotowa pusta sesja API przed KEY, bez wysyłania nagrań w czuwaniu.
+- Wi-Fi bez usypiania modemu podczas rozmowy; po jej zamknięciu wraca `WIFI_PS_MIN_MODEM`. To kompromis między opóźnieniem audio a poborem w czuwaniu. Wymaga testu z hotspotem.
+- Niezakłócone czuwanie: timer rysowania 66 ms zamiast 33 ms. Aktywne emocje i nakładki: 33 ms. To około połowy wywołań timera, **nie połowa zużycia energii całego urządzenia**.
+- Ekran po 2 minutach bez interakcji przygasa do 35%; KEY, rozmowa, dotyk lub wykryty bodziec przywracają 100%. Dotyczy też zasilania USB; ekran nie jest całkowicie wyłączany.
+- Pula 40 prostych obiektów i 3 etykiet, bez tworzenia/usuwania elementów w każdej klatce. Buforowanie stylów zapobiega wielokrotnemu odrysowywaniu niezmienionych kolorów, promieni i obrotów. Teksty stałe nie są alokowane co klatkę.
+- Analiza otoczenia kończy się przed obliczeniami, gdy jest wyłączona, a suma energii próbek używa arytmetyki całkowitej zamiast kosztownych operacji double na każdej próbce.
+- Log raz na minutę podaje wolną stertę, minimum od startu, jasność i tryb; bez transkrypcji i sekretów.
+
+Nie wprowadzono deep sleep, wyłączania mikrofonu w czuwaniu ani eksperymentalnego odłączania wzmacniacza: mogłoby to wyłączyć wymagane reakcje lub opóźnić głos. Nie zmieniano ładowania, partycji ani eFuse. Bez baterii i pomiaru prądu nie ma wiarygodnej deklaracji mA, procentowej oszczędności ani godzin pracy. Znany wcześniejszy timeout PONG/WebSocket nie jest uznany za naprawiony przez tę optymalizację.
+
+## Weryfikacja i test po zgodzie na wgranie
+
+Testy natywne kompilowane: reguły KEY i kolejnych 10 s, opróżnianie audio, dekoder PCM, głaskanie (ruch/hold/jitter/cooldown) i mocne potrząśnięcie. Test Node sprawdza zgodność list efektów z kontraktem i narzędziami AI. To nie są testy obrazu na panelu ani pomiary energii. W zestawie testów symulatora poprawiono istniejącą asercję ignorującą wielkość litery na początku zdania; nie zmieniano działania symulatora.
+
+Po zatwierdzeniu konkretnego pakietu i weryfikacji kopii/JTAG:
+
+1. Sprawdzić kolejno każdy efekt z tabeli, prosząc AI o pokazanie nazwy efektu na 5 sekund; dla pogody odróżnić demonstrację od prawdziwego odczytu.
+2. Sprawdzić wszystkie 17 emocji oczu i kierunki spojrzenia, powrót do rozglądania oraz brak starych nakładek.
+3. Przesunąć palcem, przytrzymać nieruchomo, przechylić, podnieść/odłożyć i ostrożnie potrząsnąć; sprawdzić kwiat, orbitę i finał lewo–prawo.
+4. Podczas pełnej odpowiedzi odłożyć urządzenie. Głos ma dojść do końca. Po każdej odpowiedzi w sesji KEY ma działać pełne 10 s; po zaczepce — brak komend.
+5. Odczekać 2 minuty, ocenić przygaszenie i płynność czuwania; KEY ma szybko rozjaśnić ekran i uruchomić nasłuch.
+6. Obserwować minimum sterty i stabilność przez dłuższą rozmowę, pogodę, efekty i utratę/powrót hotspotu. Nie deklarować gotowości produkcyjnej przed tym testem.

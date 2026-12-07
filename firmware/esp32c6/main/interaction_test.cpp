@@ -21,11 +21,24 @@ constexpr bool quiet_and_limits() {
     if (!s.may_initiate(1800000,true,false,true,1)) return false;
     s.initiated(1800000); s.playback_finished(1801000);
     if (s.may_initiate(1802000,true,false,true,1)) return false;
-    s.unsolicited_today=3;
+    s.unsolicited_today=Interaction::proactive_daily_limit;
     if (s.may_initiate(9900000,true,false,true,1)) return false;
     return s.may_initiate(9900000,true,false,true,2);
 }
 static_assert(quiet_and_limits(), "Proactivity must honor quiet time and limits");
+constexpr bool silent_attempt_not_counted(){
+    Interaction s;s.may_initiate(0,true,false,true,1);
+    s.initiated(900000);s.close(901000);
+    if(s.unsolicited_today!=0||s.may_initiate(1799999,true,false,true,1))return false;
+    if(!s.may_initiate(1800000,true,false,true,1))return false;
+    s.initiated(1800000);s.proactive_audio_started(1801000,900000);
+    if(s.unsolicited_today!=1||s.next_proactive!=3601000)return false;
+    s.proactive_audio_started(1802000,0);
+    if(s.unsolicited_today!=1)return false;
+    s.close(1803000);s.key(1804000);s.proactive_audio_started(1805000);
+    return s.unsolicited_today==1;
+}
+static_assert(silent_attempt_not_counted(),"Silent/failed attempts must not consume daily speech count; no duplicate audio counting");
 
 constexpr bool full_followup_window_after_hardware_drain() {
     Interaction s;

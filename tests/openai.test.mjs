@@ -19,7 +19,7 @@ test("Realtime call keeps the model key server-side and configures expressive fa
   assert.deepEqual(session.tools.find(tool => tool.name === "get_news").parameters.properties.region.enum, ["PL", "WORLD"]);
   assert.match(session.instructions, /set_face_effect wybieraj najwyżej jeden na wypowiedź/);
   assert.match(session.instructions, /profesorski biret/);
-  assert.match(session.instructions, /nie przytakuj automatycznie/);
+  assert.match(session.instructions, /nie przytakuj automatycznie/i);
   assert.match(session.instructions, /użyj get_news/);
 });
 

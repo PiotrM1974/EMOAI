@@ -20,6 +20,9 @@ class WeatherVisual {
         lv_obj_set_style_bg_color(o,lv_color_hex(color),0);lv_obj_set_style_radius(o,radius,0);return o;
     }
 public:
+    void clear(){if(group_)visible(group_,false);until_=0;}
+    bool active()const{return until_!=0;}
+    void demo_mixed(uint32_t now,uint32_t duration){set(1,true,25,"Animacja / nie pomiar pogody",now,duration);kind_.rain=true;draw(now);}
     void init(){
         group_=lv_obj_create(lv_screen_active());lv_obj_remove_style_all(group_);lv_obj_set_size(group_,480,480);
         lv_obj_remove_flag(group_,LV_OBJ_FLAG_CLICKABLE);lv_obj_remove_flag(group_,LV_OBJ_FLAG_SCROLLABLE);
@@ -37,9 +40,9 @@ public:
         lv_obj_set_style_text_align(label_,LV_TEXT_ALIGN_CENTER,0);lv_obj_set_style_text_color(label_,lv_color_hex(0xc9e7ef),0);lv_obj_set_style_text_font(label_,&lv_font_montserrat_20,0);
         visible(group_,false);
     }
-    void set(int code,bool day,float wind,const char *label,uint32_t now){
+    void set(int code,bool day,float wind,const char *label,uint32_t now,uint32_t duration=60000){
         if(!group_){init();}
-        kind_=weather_kind(code);day_=day;windy_=wind>=20;until_=now+60000;
+        kind_=weather_kind(code);day_=day;windy_=wind>=20;until_=now+duration;
         lv_label_set_text(label_,label);visible(group_,true);draw(now);
     }
     void draw(uint32_t now){

@@ -14,6 +14,8 @@ struct Interaction {
     uint64_t last_contact = 0;
     uint64_t next_proactive = 0;
     unsigned unsolicited_today = 0;
+    bool proactive_counted = false;
+    static constexpr unsigned proactive_daily_limit = 56; // 14 daytime hours / 15 min.
     int day_key = -1;
 
     constexpr void key(uint64_t now) {
@@ -60,13 +62,18 @@ struct Interaction {
     constexpr bool may_initiate(uint64_t now, bool enabled, bool quiet, bool connected, int today) {
         if (today != day_key) { day_key = today; unsolicited_today = 0; }
         return ambient_enabled(now) && enabled && !quiet && connected &&
-            now >= next_proactive && unsolicited_today < 3;
+            now >= next_proactive && unsolicited_today < proactive_daily_limit;
     }
     constexpr void initiated(uint64_t now) {
-        ++unsolicited_today;
-        // Less insistent after long inactivity. Never opens a command window.
-        next_proactive = now + (now - last_contact >= 3600000 ? 7200000 : 1800000);
+        // A failed request or stay_silent is not a spoken interruption.
+        proactive_counted=false;
+        next_proactive = now + 900000;
         mode = Mode::Thinking; command_session = false; deadline = 0;
+    }
+    constexpr void proactive_audio_started(uint64_t now,uint32_t jitter=0){
+        if(command_session||proactive_counted)return;
+        proactive_counted=true;++unsolicited_today;
+        next_proactive=now+900000+jitter%900001; // User-selected 15–30 minutes.
     }
 };
 

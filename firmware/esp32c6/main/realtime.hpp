@@ -42,6 +42,7 @@ public:
     bool append(const int16_t *mono,size_t samples);
     bool response(const char *instructions=nullptr);
     bool stimulus(const char *description);
+    bool context(const char *description);
     bool tool_result(const char *call_id,const char *result);
     bool poll(AiEvent &event) { return xQueueReceive(events_,&event,0)==pdTRUE; }
     bool failed() const { return fault_; }

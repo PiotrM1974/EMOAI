@@ -16,14 +16,14 @@ public:
     void reset_window() { voiced_ = window_ = 0; }
     Stimulus frame(const int16_t *pcm, size_t count, uint64_t now, bool enabled) {
         if (!pcm || count < 2) return Stimulus::None;
-        double energy = 0;
+        if (!enabled) { reset_window(); return Stimulus::None; }
+        uint64_t energy = 0;
         unsigned crossings = 0;
         for (size_t i = 0; i < count; ++i) {
-            energy += double(pcm[i]) * pcm[i];
+            energy += int32_t(pcm[i]) * int32_t(pcm[i]);
             if (i && (pcm[i] >= 0) != (pcm[i-1] >= 0)) ++crossings;
         }
-        const float rms = std::sqrt(energy / count);
-        if (!enabled) { reset_window(); return Stimulus::None; }
+        const float rms = std::sqrt(float(energy) / count);
         if (warmup_) { --warmup_; floor_ = .98f * floor_ + .02f * rms; return Stimulus::None; }
         const float baseline = floor_;
         if (rms < baseline * 1.8f) floor_ = .995f * floor_ + .005f * rms;

@@ -9,7 +9,7 @@ namespace iskra {
 class Eyes {
     lv_obj_t *eye_[2]{}, *lid_[2]{};
     char expression_[24] = "neutral";
-    uint32_t until_ = 0, blink_at_ = 2000, blink_end_ = 0;
+    uint32_t until_ = 0, started_=0, blink_at_ = 2000, blink_end_ = 0;
     float gaze_x_ = 0, gaze_y_ = 0, intensity_ = 1;
     std::atomic<bool> idle_allowed_{true};
     uint32_t scan_at_=1000,scan_started_=0,scan_duration_=240;
@@ -21,6 +21,8 @@ class Eyes {
         return false;
     }
 public:
+    const char *expression()const{return expression_;}
+    bool active()const{return until_!=0;}
     void set_idle(bool allowed){idle_allowed_=allowed;}
     void init() {
         auto screen = lv_screen_active();
@@ -44,7 +46,7 @@ public:
         if (!name || !known(name) || !std::isfinite(intensity) || !std::isfinite(x) || !std::isfinite(y) ||
             intensity<0 || intensity>1 || x < -1 || x>1 || y < -1 || y>1 || duration<500 || duration>8000) return false;
         strncpy(expression_,name,sizeof(expression_)-1);
-        intensity_=intensity; gaze_x_=x*26; gaze_y_=y*20; until_=now+duration;
+        intensity_=intensity; gaze_x_=x*26; gaze_y_=y*20; started_=now;until_=now+duration;
         // A deliberate expression/gaze takes priority over autonomous idle motion.
         idle_x_=idle_y_=0;was_idle_=false;
         return true;
@@ -84,16 +86,24 @@ public:
             int lid=0; bool right=i==1;
             if (!strcmp(expression_,"curious")) { h=right?125:100; y-=6; }
             if (!strcmp(expression_,"happy") || !strcmp(expression_,"amused")) { h=38; y-=10; }
+            if (!strcmp(expression_,"amused")) {y+=5*std::sin(now*.022f);w=94;}
             if (!strcmp(expression_,"surprised") || !strcmp(expression_,"fear")) { w=104; h=145; if (!strcmp(expression_,"fear")) x+=3*std::sin(now*.055f); }
             if (!strcmp(expression_,"annoyed") || !strcmp(expression_,"skeptical")) { h=right?65:90; lid=22; }
+            if (!strcmp(expression_,"skeptical")) {h=right?49:124;lid=right?16:0;x-=12;}
             if (!strcmp(expression_,"sad")) { h=78; y+=15; lid=12; }
             if (!strcmp(expression_,"sleepy") || !strcmp(expression_,"bored")) { h=34; y+=10; }
+            if (!strcmp(expression_,"bored")) {h=right?52:44;x+=14;lid=8;}
             if (!strcmp(expression_,"thinking")) { x+=18; y-=20; h=82; }
             if (!strcmp(expression_,"embarrassed")) { x-=18; y+=24; h=60; }
             if (!strcmp(expression_,"disbelief")) { h=right?140:55; }
             if (!strcmp(expression_,"playful")) { h=right?55:100; x+=12; }
             if (!strcmp(expression_,"wink") && right) h=9;
-            if (!strcmp(expression_,"dizzy")) { float angle=now*.007f+i*3.14159265f; x=240+98*std::cos(angle); y=236+58*std::sin(angle); h=70; }
+            if (!strcmp(expression_,"dizzy")) {
+                const uint32_t elapsed=now-started_,remaining=until_-now;
+                float angle=elapsed*.0084f+i*3.14159265f;
+                if(remaining>500){x=240+98*std::cos(angle)+5*std::sin(elapsed*.032f);y=236+58*std::sin(angle)+4*std::cos(elapsed*.024f);h=70;}
+                else {x+=18*std::sin((500-remaining)*.055f)*remaining/500.f;h=90;}
+            }
             h=108+(h-108)*intensity_;
             h=h*(1-closing)+8*closing;
             lv_obj_set_size(eye_[i],int(w),int(h));

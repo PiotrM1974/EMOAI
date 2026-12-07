@@ -7,6 +7,8 @@
 #include "setup_screen.hpp"
 #include "weather.hpp"
 #include "weather_visual.hpp"
+#include "face_effects.hpp"
+#include "sensory.hpp"
 #include "lvgl_bsp.h"
 #include "power_bsp.h"
 #include "qmi8658.h"
@@ -16,6 +18,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_attr.h"
+#include "esp_wifi.h"
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -24,6 +27,9 @@ namespace iskra {
 static RTC_DATA_ATTR bool setup_next_boot=false;
 static Eyes eyes;
 static WeatherVisual weather_visual;
+static FaceEffects effects;
+static std::atomic<bool> quiet_render{false};
+static const char *last_sensory="none";
 static lv_obj_t *status=nullptr;
 static DeviceConfig config;
 static Realtime ai;
@@ -31,10 +37,45 @@ static AudioIO audio;
 static Weather weather;
 static Interaction state;
 static uint64_t ms(){return esp_timer_get_time()/1000;}
-static void render(lv_timer_t*){eyes.draw(uint32_t(ms()));weather_visual.draw(uint32_t(ms()));}
+static void render(lv_timer_t *timer){
+    auto now=uint32_t(ms());eyes.draw(now);weather_visual.draw(now);effects.draw(now);
+    // Keep active expressions fluid; reduce redraw wakeups in uneventful idle.
+    uint32_t period=quiet_render&&!eyes.active()&&!effects.active()&&!weather_visual.active()?66:33;
+    static uint32_t previous=33;if(previous!=period){lv_timer_set_period(timer,period);previous=period;}
+}
 static void show(const char *text){if(Lvgl_lock(100)==ESP_OK){lv_label_set_text(status,text);Lvgl_unlock();}}
 static void face(const char *name,uint32_t duration=2500,float intensity=1,float x=0,float y=0){
     if(Lvgl_lock(100)==ESP_OK){eyes.set(name,intensity,x,y,duration,uint32_t(ms()));Lvgl_unlock();}
+}
+static bool effect(const char *name,uint32_t duration=3500){
+    if(!name||duration<500||duration>8000||Lvgl_lock(100)!=ESP_OK)return false;
+    bool ok=false;auto now=uint32_t(ms());
+    if(FaceEffects::known(name)){weather_visual.clear();ok=effects.set(name,duration,now);}
+    else {
+        const char *names[]={"weather-sun","weather-clouds","weather-rain","weather-wind","weather-storm","weather-snow","weather-mixed"};
+        const int codes[]={0,3,63,3,95,73,1};
+        for(int i=0;i<7;++i)if(!strcmp(name,names[i])){effects.set("none",500,now);if(i==6)weather_visual.demo_mixed(now,duration);else weather_visual.set(codes[i],true,i==3?30:0,"Animacja / nie pomiar pogody",now,duration);ok=true;break;}
+    }
+    Lvgl_unlock();return ok;
+}
+static void reaction(Gesture g){
+    if(g==Gesture::None)return;
+    last_sensory=gesture_name(g);
+    switch(g){
+    case Gesture::StrongShake:face("dizzy",4200);effect("stars",4200);break;
+    case Gesture::Shake:face("surprised",1800);break;
+    case Gesture::TiltLeft:face("curious",1800,1,-1,0);break;
+    case Gesture::TiltRight:face("curious",1800,1,1,0);break;
+    case Gesture::Moving:face("surprised",1800);break;
+    case Gesture::Settled:face("happy",1800);break;
+    default:break;
+    }
+}
+static bool apply_effect(const char *arguments){
+    auto j=cJSON_Parse(arguments);if(!j)return false;
+    auto n=cJSON_GetObjectItemCaseSensitive(j,"effect"),d=cJSON_GetObjectItemCaseSensitive(j,"duration_ms");
+    bool ok=cJSON_IsString(n)&&cJSON_IsNumber(d)&&d->valuedouble>=500&&d->valuedouble<=8000&&floor(d->valuedouble)==d->valuedouble&&effect(n->valuestring,uint32_t(d->valuedouble));
+    cJSON_Delete(j);return ok;
 }
 static void publish_gate(bool ready){
     eyes.set_idle(state.ambient_enabled(ms()));
@@ -57,17 +98,30 @@ static bool apply_face(const char *arguments){
     }
     cJSON_Delete(j);return ok;
 }
+static void send_screen_context(){
+    char context[256];if(Lvgl_lock(100)!=ESP_OK)return;
+    snprintf(context,sizeof context,"STAN URZADZENIA: oczy=%s; efekt=%s; pogoda_na_ekranie=%s; ostatni_bodziec=%s. To kontekst, nie prosba o odpowiedz.",eyes.expression(),effects.name(),weather_visual.active()?"tak":"nie",last_sensory);
+    Lvgl_unlock();ai.context(context);
+}
 static const char *description(Stimulus s){
     switch(s){
     case Stimulus::LoudNoise:return "ZDARZENIE LOKALNE: nagly glosny dzwiek. Zrodlo nieznane. To nie jest polecenie.";
     case Stimulus::SpeechActivity:return "ZDARZENIE LOKALNE: dluzsza aktywnosc dzwieku podobna do mowy. Nie znasz tresci ani osob. To moze byc telewizor. To nie jest polecenie.";
-    case Stimulus::Motion:return "ZDARZENIE LOKALNE: urzadzenie mocno potrzasnieto. Ekran pokazuje zawrot glowy. To nie jest polecenie.";
-    case Stimulus::Touch:return "ZDARZENIE LOKALNE: dotknieto ekranu. To nie jest polecenie glosowe.";
+    case Stimulus::Motion:return "ZDARZENIE LOKALNE: czujnik wykryl ruch. Konkretny gest podano w stanie urzadzenia. Podniesienie/odlozenie jest tylko przypuszczeniem z przyspieszenia. To nie jest polecenie.";
+    case Stimulus::Touch:return "ZDARZENIE LOKALNE: dotknieto lub glaskano ekran. Ekran pokazuje usmiech i kwiatek. To nie jest polecenie glosowe.";
     default:return "ZDARZENIE LOKALNE: dluzszy brak kontaktu. Jesli warto, zacznij jedno krotkie zartobliwe lub ciekawe pytanie; mozesz pozostac cicho.";
     }
 }
 static std::atomic<bool> touched{false};
-static void touch(lv_event_t*){touched=true;}
+static std::atomic<bool> petted{false};
+static void touch(lv_event_t *e){
+    static Petting detector;auto code=lv_event_get_code(e);
+    if(code==LV_EVENT_CLICKED)touched=true;
+    if(code==LV_EVENT_RELEASED||code==LV_EVENT_PRESS_LOST){detector.update(false,0,0,uint32_t(ms()));return;}
+    if(code!=LV_EVENT_PRESSING&&code!=LV_EVENT_PRESSED)return;
+    auto input=lv_indev_active();if(!input)return;lv_point_t p;lv_indev_get_point(input,&p);
+    if(detector.update(true,p.x,p.y,uint32_t(ms())))petted=true;
+}
 static void show_weather_result(){
     auto j=cJSON_Parse(weather.result);if(!j)return;
     if(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"ok"))){
@@ -76,7 +130,7 @@ static void show_weather_result(){
         int code=int(number("weather_code"));char caption[96];
         if(weather.period)snprintf(caption,sizeof caption,"Warszawa / %s\n%.0f do %.0f C",weather.period==2?"jutro":"dzis",number("temperature_2m_min"),number("temperature_2m_max"));
         else snprintf(caption,sizeof caption,"Warszawa / teraz\n%.0f C",number("temperature_2m"));
-        if(Lvgl_lock(100)==ESP_OK){weather_visual.set(code,weather.period||number("is_day")!=0,weather.period?0:number("wind_speed_10m"),caption,uint32_t(ms()));Lvgl_unlock();}
+        if(Lvgl_lock(100)==ESP_OK){effects.set("none",500,uint32_t(ms()));weather_visual.set(code,weather.period||number("is_day")!=0,weather.period?0:number("wind_speed_10m"),caption,uint32_t(ms()));Lvgl_unlock();}
         ESP_LOGI("EMOAI","Weather visual: period=%u code=%d",weather.period,code);
     }
     cJSON_Delete(j);
@@ -87,12 +141,12 @@ void run(){
     Custom_PmicPortInit(bus,0x34);
     auto display=new DisplayPort(*bus,480,480);display->DisplayPort_TouchInit();Lvgl_PortInit(*display);
     if(Lvgl_lock(-1)==ESP_OK){
-        eyes.init();status=lv_label_create(lv_screen_active());lv_obj_set_width(status,400);
+        eyes.init();effects.init();status=lv_label_create(lv_screen_active());lv_obj_set_width(status,400);
         lv_obj_set_style_text_color(status,lv_color_hex(0xa0bdc4),0);
         lv_obj_set_style_text_align(status,LV_TEXT_ALIGN_CENTER,0);lv_obj_align(status,LV_ALIGN_BOTTOM_MID,0,-28);
         lv_label_set_text(status,"ISKRA / uruchamianie");lv_timer_create(render,33,nullptr);
         lv_obj_add_flag(lv_screen_active(),LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(lv_screen_active(),touch,LV_EVENT_CLICKED,nullptr);Lvgl_unlock();
+        lv_obj_add_event_cb(lv_screen_active(),touch,LV_EVENT_ALL,nullptr);Lvgl_unlock();
     }
     gpio_config_t key{};key.pin_bit_mask=1ULL<<10;key.mode=GPIO_MODE_INPUT;key.pull_up_en=GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK(gpio_config(&key));
@@ -114,7 +168,7 @@ void run(){
         }
         show(audio_ok?"KEY: podglad oczu / API niepolaczone":"Blad audio: sprawdz log diagnostyczny.");
         ESP_LOGI("EMOAI","Setup AP ready; password displayed only on device");
-        bool preview=false;uint64_t last_imu=0,last_shake=0;unsigned hits=0;uint64_t peak=0;
+        bool preview=false;uint64_t last_imu=0;MotionDetector motion;
         if(audio_ok)audio.ambient=true;
         for(;;){
             uint64_t now=ms();
@@ -128,13 +182,12 @@ void run(){
             }
             SoundEvent sound{};
             if(audio_ok)while(audio.poll(sound)){if(sound.stimulus==Stimulus::LoudNoise)face("fear",2300);}
-            if(touched.exchange(false)&&preview)face("happy",1800);
+            bool pet=petted.exchange(false),tap=touched.exchange(false);
+            if((pet||tap)&&preview){face("happy",2500);effect("flower",3500);}
             if(imu_ok&&now-last_imu>=40){
                 last_imu=now;qmi8658_data_t m{};
                 if(qmi8658_read_sensor_data(&imu,&m)==ESP_OK){
-                    float a=m.accelX*m.accelX+m.accelY*m.accelY+m.accelZ*m.accelZ;
-                    if(a>625&&now-peak>100){hits=now-peak<900?hits+1:1;peak=now;}
-                    if(hits>=2&&now-last_shake>8000){hits=0;last_shake=now;face("dizzy",4200);}
+                    if(preview)reaction(motion.update(m.accelX,m.accelY,m.accelZ,uint32_t(now)));
                 }
             }
             vTaskDelay(pdMS_TO_TICKS(10));
@@ -146,15 +199,16 @@ void run(){
     bool ready=false,engaged=false,done=false,had_audio=false,tools=false,silent=false,awaiting_commit=false;
     unsigned tool_rounds=0;
     Stimulus pending=Stimulus::None;
-    uint64_t request_deadline=0,last_motion=0,next_imu=0,last_touch=0,last_status=0;
-    uint64_t last_peak=0;unsigned peaks=0;
+    uint64_t request_deadline=0,next_imu=0,last_touch=0,last_status=0;
+    MotionDetector motion;
     uint64_t next_warmup=0,connection_started=0,key_started=0;
+    uint64_t last_activity=ms(),last_metrics=0;uint8_t brightness=100;
     uint32_t session_generation=0;
     bool weather_pending=false,waiting_tool_done=false,weather_result_ready=false;
     auto close=[&](const char *why){
         audio.upload=false;audio.ambient=false;audio.discard=true;
         ai.stop();state.close(ms());ready=false;engaged=false;done=false;pending=Stimulus::None;awaiting_commit=false;request_deadline=0;
-        next_warmup=ms()+1000;
+        next_warmup=ms()+1000;esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
         ++session_generation;weather_pending=false;waiting_tool_done=false;weather_result_ready=false;
         show(why);ESP_LOGI("EMOAI","Session closed: %s; command microphone disabled",why);
     };
@@ -162,9 +216,10 @@ void run(){
         if(state.command_session){
             state.key(ms());show("Slucham...");face("curious",8000);request_deadline=0;
             ESP_LOGI("EMOAI","Command ready after %lu ms",(unsigned long)(ms()-key_started));
-        }else {request_deadline=ms()+30000;ai.stimulus(description(pending));}
+        }else {request_deadline=ms()+30000;send_screen_context();ai.stimulus(description(pending));}
     };
     auto begin=[&](bool command,Stimulus cause){
+        esp_wifi_set_ps(WIFI_PS_NONE);
         audio.upload=false;audio.ambient=false;audio.discard=false;audio.fault=false;
         done=false;had_audio=false;tools=false;silent=false;tool_rounds=0;awaiting_commit=false;
         pending=cause;engaged=true;key_started=ms();
@@ -186,6 +241,7 @@ void run(){
         KeyAction key_action=button.update(gpio_get_level(GPIO_NUM_10)==0,now);
         if(key_action==KeyAction::Setup){audio.upload=false;audio.ambient=false;setup_next_boot=true;esp_restart();}
         if(key_action==KeyAction::Press){
+            last_activity=now;
             if(engaged) close("Rozmowa zatrzymana. KEY: zacznij ponownie.");
             else if(!config.connected) show("Brak Wi-Fi. KEY 3 s: ustawienia.");
             else if(!config.time_ready()) show("Synchronizuje czas. Sprobuj za chwile.");
@@ -200,15 +256,16 @@ void run(){
         if(imu_ok && now>=next_imu){
             next_imu=now+40;qmi8658_data_t m{};
             if(qmi8658_read_sensor_data(&imu,&m)==ESP_OK){
-                float a=m.accelX*m.accelX+m.accelY*m.accelY+m.accelZ*m.accelZ;
-                if(a>25*25 && now-last_peak>100){peaks=(now-last_peak<900)?peaks+1:1;last_peak=now;}
-                if(peaks>=2 && now-last_motion>8000){peaks=0;last_motion=now;face("dizzy",4200);event=Stimulus::Motion;}
+                auto gesture=motion.update(m.accelX,m.accelY,m.accelZ,uint32_t(now));
+                if(gesture!=Gesture::None){reaction(gesture);if(state.ambient_enabled(now))event=Stimulus::Motion;}
             }
         }
-        if(touched.exchange(false)&&now-last_touch>5000){last_touch=now;face("happy",1800);if(state.ambient_enabled(now))event=Stimulus::Touch;}
-        if(event==Stimulus::LoudNoise)face("fear",2300);
-        if(event!=Stimulus::None && state.may_initiate(now,config.settings.proactive,config.quiet_now(),config.connected,config.day_key()) && !engaged && audio.drained(true,now))begin(false,event);
-        if(!engaged && now-state.last_contact>=1800000 && state.may_initiate(now,config.settings.proactive,config.quiet_now(),config.connected,config.day_key()) && audio.drained(true,now))begin(false,Stimulus::Idle);
+        bool pet=petted.exchange(false),tap=touched.exchange(false);
+        if((pet||tap)&&(!last_touch||now-last_touch>1800)){last_touch=now;last_sensory=pet?"petting":"touch";face("happy",2500);effect("flower",3500);if(state.ambient_enabled(now))event=Stimulus::Touch;}
+        if(event==Stimulus::LoudNoise){last_sensory="loud-noise";face("fear",2300);}
+        if(event!=Stimulus::None||pet||tap)last_activity=now;
+        if(event!=Stimulus::None && ready && state.may_initiate(now,config.settings.proactive,config.quiet_now(),config.connected,config.day_key()) && !engaged && audio.drained(true,now))begin(false,event);
+        if(!engaged && ready && now-state.last_contact>=900000 && state.may_initiate(now,config.settings.proactive,config.quiet_now(),config.connected,config.day_key()) && audio.drained(true,now))begin(false,Stimulus::Idle);
         AiEvent e{};
         if(weather.poll() && weather_pending && engaged && weather.generation==session_generation){
             show_weather_result();
@@ -231,8 +288,9 @@ void run(){
             else if(e.type==AiEventType::SpeechStop && state.accepts_commands()){
                 audio.upload=false;state.submitted();awaiting_commit=true;request_deadline=ms()+30000;show("Mysle...");face("thinking",8000);
             }else if(e.type==AiEventType::InputCommitted && awaiting_commit){
-                awaiting_commit=false;done=false;had_audio=false;tools=false;silent=false;tool_rounds=0;ai.response();
+                awaiting_commit=false;done=false;had_audio=false;tools=false;silent=false;tool_rounds=0;send_screen_context();ai.response();
             }else if(e.type==AiEventType::AudioStarted){
+                if(!state.command_session){state.proactive_audio_started(ms(),esp_random());ESP_LOGI("EMOAI","Proactive speech started: today=%u",state.unsolicited_today);}
                 had_audio=true;state.speaking();audio.upload=false;audio.ambient=false;show("Mowie...");request_deadline=ms()+60000;
             }else if(e.type==AiEventType::Tool){
                 tools=true;bool ok=false;
@@ -250,7 +308,8 @@ void run(){
                     continue;
                 }
                 if(!strcmp(e.name,"set_face_expression"))ok=apply_face(e.arguments);
-                else if(!strcmp(e.name,"stay_silent") && !state.command_session){silent=true;ok=true;}
+                else if(!strcmp(e.name,"set_face_effect"))ok=apply_effect(e.arguments);
+                else if(!strcmp(e.name,"stay_silent") && !state.command_session){silent=true;ok=true;ESP_LOGI("EMOAI","Proactive choice: stay_silent (no daily speech count)");}
                 ai.tool_result(e.call_id,ok?"{\"ok\":true}":"{\"ok\":false,\"reason\":\"invalid_or_unavailable\"}");
             }else if(e.type==AiEventType::Done){
                 if(weather_pending){waiting_tool_done=true;request_deadline=ms()+30000;}
@@ -287,6 +346,12 @@ void run(){
             else ESP_LOGI("EMOAI","Preparing standby connection; no microphone upload");
         }
         publish_gate(ready && engaged);
+        quiet_render=!engaged;
+        if(engaged)last_activity=now;
+        const uint8_t target_brightness=engaged||now-last_activity<120000?100:35;
+        if(target_brightness!=brightness&&Lvgl_lock(100)==ESP_OK){display->Set_Backlight(target_brightness);brightness=target_brightness;Lvgl_unlock();}
+        if(now-last_metrics>=60000){last_metrics=now;ESP_LOGI("EMOAI","Resources: heap=%lu min_heap=%lu display=%u%% mode=%s",(unsigned long)esp_get_free_heap_size(),(unsigned long)esp_get_minimum_free_heap_size(),unsigned(brightness),engaged?"conversation":"ambient");
+            ESP_LOGI("EMOAI","Proactive gate: enabled=%d quiet=%d wifi=%d ready=%d ambient=%d spoken=%u wait_s=%lu idle_s=%lu",int(config.settings.proactive),int(config.quiet_now()),int(config.connected.load()),int(ready),int(state.ambient_enabled(now)),state.unsolicited_today,(unsigned long)(state.next_proactive>now?(state.next_proactive-now)/1000:0),(unsigned long)((now-state.last_contact)/1000));}
         if(!engaged && now-last_status>15000){last_status=now;show(config.connected?(ready?"AI gotowa / KEY: mow":"Przygotowuje AI / KEY: rozmowa"):"Brak Wi-Fi / KEY 3 s: ustawienia");}
         vTaskDelay(pdMS_TO_TICKS(10));
     }

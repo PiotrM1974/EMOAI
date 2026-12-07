@@ -15,6 +15,8 @@ Kontynuować wyłącznie EMOAI dla Waveshare ESP32-C6-Touch-AMOLED-2.16. Nie roz
 
 ## Ważne ograniczenia
 
+Nowy pakiet źródeł: [komplet efektów i oszczędzanie energii](ESP32-EFFECTS-ENERGY.md). **Przygotowany, niewgrany**; zawiera 17 dodatkowych efektów, sterowanie nimi przez AI, kwiat przy głaskaniu i optymalizacje. Nie przypisywać tych funkcji obecnemu firmware’owi urządzenia przed nową zgodą i weryfikacją. Audyt potwierdził brak natywnego narzędzia aktualnych wiadomości; ikona gazety tego nie zastępuje.
+
 Po potwierdzeniu nowych efektów log wykazał timeout blokady WebSocket podczas obsługi PONG, zakończony przerwaniem sesji. W tej sesji odnotowano także chwilową utratę hotspotu (beacon timeout). Nie uznawać rozmowy za długotrwale stabilną; potrzebne osobne odtworzenie i naprawa obsługi połączenia. Nie zmieniać gotowej grafiki w celu naprawiania transportu.
 
 Brak pełnego AEC, rozpoznawania osób, trwałej pamięci rozmów, aktualnych wiadomości/poczty i integracji Hue/Samsung/Play. NVS tej wersji nie jest szyfrowane. Nie ma twardego miesięcznego limitu wydatków API. Nie deklarować idealnej kopii wszystkich animacji symulatora.
