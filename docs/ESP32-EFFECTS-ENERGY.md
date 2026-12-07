@@ -9,9 +9,9 @@ Test użytkownika po wdrożeniu: **uśmiech i kwiatek przy przesunięciu palca p
 
 Do dalszej diagnostyki: PONG w esp_websocket_client 1.8.0 nie uzyskał `tx_lock` w 2 s. Aplikacja używa osobnego TX lock i wysyła ramki mikrofonu co 20 ms z limitem pojedynczego wywołania 500 ms. Odbiór audio może czekać na pierścień głośnika. Sama inspekcja nie dowodzi, czy źródłem jest przeciążenie wysyłania, blokada TLS, czy opóźnienie hotspotu; nie nazywać żadnej z tych hipotez potwierdzoną przyczyną. Potrzebny pomiar czasu wysyłania i test wielu kolejnych tur. Nie wdrożono dodatkowej poprawki transportu.
 
-## Audyt wiadomości z Polski i świata
+## Wiadomości z Polski i świata
 
-Przyczyna braku aktualności: natywny Realtime nie ma narzędzia `get_news` ani dostępu do wyszukiwarki. Prompt jawnie zabrania udawania takiego dostępu. To nie jest dowód błędu klucza API. Implementacja wiadomości w symulatorze nie działa automatycznie na ESP32. Niniejszy pakiet dodaje obrazek gazety, ale nie pobieranie wiadomości. Potrzebny osobny, ograniczony pamięciowo klient HTTPS z kontrolą źródeł i dat; nie wolno zastępować go wiedzą modelu z treningu. Poczta, odtwarzacz i integracje domowe również nie powstają przez dodanie ich ikon.
+Powyższy opis braku aktualności jest historyczny i został zastąpiony natywnym narzędziem `get_news` w firmware ESP32. Urządzenie pobiera ograniczone nagłówki RSS przez HTTPS dla Polski, świata i Warszawy; nie ma pełnych artykułów ani wyszukiwarki dowolnych tematów. Szczegóły źródeł, filtrów i weryfikacji są w [ESP32-NEWS-MICROPHONE.md](ESP32-NEWS-MICROPHONE.md). Ikona gazety nadal nie oznacza dostępu do poczty.
 
 ## Audyt i uzupełnienie emotek
 
@@ -37,7 +37,7 @@ Na wcześniej wgranym urządzeniu kwiatka nie było: dotyk uruchamiał tylko uś
 | weather-snow | Chmury i płatki śniegu |
 | weather-mixed | Demonstracja słońca, chmur, deszczu i wiatru |
 
-`none` usuwa nakładkę. Demonstracyjne efekty pogody są oznaczone „Animacja / nie pomiar pogody”. Rzeczywista pogoda nadal używa zweryfikowanego wyniku Open-Meteo oraz właściwego okresu i temperatury. Zwykłe słońce nie włącza deszczu. Dostępne też księżyc i mgła dobierane z danych pogodowych. Pogoda i pozostałe nakładki zastępują się, aby nie nakładać sprzecznych obrazków.
+`none` usuwa nakładkę efektu, nie aktywną pogodę. Demonstracyjne efekty pogody są oznaczone „Animacja / nie pomiar pogody”. Rzeczywista pogoda nadal używa zweryfikowanego wyniku Open-Meteo oraz właściwego okresu i temperatury. Zwykłe słońce nie włącza deszczu. Dostępne też księżyc i mgła dobierane z danych pogodowych. Krótki efekt twarzy może czasowo przykryć elementy sceny pogodowej; po zakończeniu efektu prawdziwa wizualizacja pogody wraca do widoku. Dotyk i gesty nie kasują już pobranego wyniku pogody.
 
 Oczy: neutral, curious, happy, surprised, annoyed, sad, sleepy, dizzy, fear, skeptical, thinking, amused, embarrassed, disbelief, playful, bored, wink. Wcześniej trzy pary wyglądały identycznie: amused/happy, skeptical/annoyed i bored/sleepy; teraz różnią się geometrią lub ruchem. Dizzy zachowuje kołysanie, dodaje orbitę 20% szybszą od poprzedniego natywnego ruchu i kończy poziomym otrząśnięciem. Nie jest to dowód zgodności 1:1 z komercyjnym EMO.
 
@@ -69,6 +69,13 @@ Nowa wersja liczy pierwsze audio zaczepki, raz na samodzielną sesję. Milczenie
 - Log raz na minutę podaje wolną stertę, minimum od startu, jasność i tryb; bez transkrypcji i sekretów.
 
 Nie wprowadzono deep sleep, wyłączania mikrofonu w czuwaniu ani eksperymentalnego odłączania wzmacniacza: mogłoby to wyłączyć wymagane reakcje lub opóźnić głos. Nie zmieniano ładowania, partycji ani eFuse. Bez baterii i pomiaru prądu nie ma wiarygodnej deklaracji mA, procentowej oszczędności ani godzin pracy. Znany wcześniejszy timeout PONG/WebSocket nie jest uznany za naprawiony przez tę optymalizację.
+
+## Dopiski po audycie kodu — 2026-12-07
+
+- Efekty twarzy są teraz czasową warstwą nad prawdziwą wizualizacją pogody. Jej stan i czas wygaśnięcia pozostają aktywne, więc efekt dotyku lub AI nie kasuje danych pogodowych.
+- Przy braku sterty na roboczy parser newsów zadanie kończy się kontrolowanym błędem i pozwala aplikacji zwolnić moduł, zamiast pozostawiać oczekiwanie bez wyniku.
+- Te poprawki są zmianami źródłowymi. Nie były wgrywane na urządzenie; potrzebują kompilacji i testu po osobnej zgodzie na flash.
+- Pomysł stanu długiego czuwania z gazetą ma wyłącznie osobną [animowaną makietę ekranu](ESP32-NEWSPAPER-PREVIEW.html). Nie dodano go do symulatora ani firmware’u; implementacja wymaga zgody użytkownika.
 
 ## Weryfikacja i test po zgodzie na wgranie
 
