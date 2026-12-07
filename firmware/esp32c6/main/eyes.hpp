@@ -23,6 +23,10 @@ class Eyes {
 public:
     const char *expression()const{return expression_;}
     bool active()const{return until_!=0;}
+    bool moving(uint32_t now)const {
+        return active() || int32_t(blink_end_-now)>0 ||
+            (was_idle_ && uint32_t(now-scan_started_)<scan_duration_);
+    }
     void set_idle(bool allowed){idle_allowed_=allowed;}
     void init() {
         auto screen = lv_screen_active();

@@ -11,6 +11,8 @@ $env:PATH = "$tools/riscv32-esp-elf/esp-14.2.0_20251107/riscv32-esp-elf/bin;$too
 $env:IDF_COMPONENT_MANAGER = '1'
 & "$tools/riscv32-esp-elf/esp-14.2.0_20251107/riscv32-esp-elf/bin/riscv32-esp-elf-g++.exe" -std=c++17 -fsyntax-only "$ProjectDirectory/main/interaction_test.cpp" "$ProjectDirectory/main/runtime_policy_test.cpp" "$ProjectDirectory/main/pcm_base64_test.cpp" "$ProjectDirectory/main/sensory_test.cpp"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& "$tools/riscv32-esp-elf/esp-14.2.0_20251107/riscv32-esp-elf/bin/riscv32-esp-elf-g++.exe" -std=c++17 -fsyntax-only "$ProjectDirectory/main/wifi_retry_test.cpp"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Output 'Interaction compile-time tests: PASS'
 & "$tools/cmake/3.30.2/bin/cmake.exe" -S $ProjectDirectory -B "$ProjectDirectory/build-native" -G Ninja '-DIDF_TARGET=esp32c6' '-DPYTHON_DEPS_CHECKED=1' "-DPYTHON=$env:IDF_PYTHON_ENV_PATH/Scripts/python.exe"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

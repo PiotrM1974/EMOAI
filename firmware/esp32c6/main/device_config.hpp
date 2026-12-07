@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include "esp_err.h"
+#include "wifi_retry.hpp"
 namespace iskra {
 struct Settings {
     char ssid[33]{};
@@ -17,6 +18,10 @@ public:
     char setup_password[17]{};
     char csrf[33]{};
     esp_err_t start(bool force_setup);
+    enum class NetworkEvent { None, Started, Linked, Offline, Online, LostIp, Stopped };
+    std::atomic<NetworkEvent> network_event{NetworkEvent::None};
+    WifiRetry wifi_retry;
+    void tick_network(uint64_t now);
     bool time_ready() const;
     bool quiet_now() const;
     int day_key() const;

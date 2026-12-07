@@ -69,18 +69,52 @@ static esp_err_t save(httpd_req_t *r) {
     auto result=httpd_resp_sendstr(r,"Zapisano. ISKRA uruchomi się ponownie. Wróć do swojej sieci Wi-Fi.");
     self->restart_requested=true; return result;
 }
-static void network_event(void *arg,esp_event_base_t base,int32_t id,void *data) {
+static void on_network_event(void *arg,esp_event_base_t base,int32_t id,void *data) {
     auto self=static_cast<DeviceConfig*>(arg);
     if(base==IP_EVENT && id==IP_EVENT_STA_GOT_IP) {
         self->connected=true;
+        self->network_event=DeviceConfig::NetworkEvent::Online;
         ESP_LOGI("config","Wi-Fi connected; DHCP complete");
     }
     else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_DISCONNECTED) {
         self->connected=false;
         auto event=static_cast<wifi_event_sta_disconnected_t*>(data);
-        ESP_LOGW("config","Wi-Fi disconnected: reason=%u; retrying",unsigned(event->reason));
-        if(!self->setup) esp_wifi_connect();
-    } else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_START && !self->setup) esp_wifi_connect();
+        ESP_LOGW("config","Wi-Fi disconnected: reason=%u; scheduling retry",unsigned(event->reason));
+        self->network_event=DeviceConfig::NetworkEvent::Offline;
+    } else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_START) {
+        self->network_event=DeviceConfig::NetworkEvent::Started;
+    } else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_CONNECTED) {
+        self->network_event=DeviceConfig::NetworkEvent::Linked;
+    } else if(base==IP_EVENT && id==IP_EVENT_STA_LOST_IP) {
+        self->connected=false;
+        self->network_event=DeviceConfig::NetworkEvent::LostIp;
+    } else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_STOP) {
+        self->connected=false;
+        self->network_event=DeviceConfig::NetworkEvent::Stopped;
+    }
+}
+void DeviceConfig::tick_network(uint64_t now) {
+    if(setup) return;
+    switch(network_event.exchange(NetworkEvent::None)) {
+        case NetworkEvent::Started: wifi_retry.start(now); break;
+        case NetworkEvent::Online: wifi_retry.online(); break;
+        case NetworkEvent::Offline: wifi_retry.failed(now); break;
+        case NetworkEvent::Linked:
+        case NetworkEvent::LostIp: wifi_retry.awaiting_ip(now); break;
+        case NetworkEvent::Stopped: wifi_retry.phase=WifiRetry::Phase::Stopped; break;
+        case NetworkEvent::None: break;
+    }
+    // A freshly published GOT_IP must never be torn down by an old deadline.
+    if(connected) { wifi_retry.online(); return; }
+    const auto action=wifi_retry.poll(now);
+    if(action==WifiRetry::Action::Connect) {
+        const auto err=esp_wifi_connect();
+        ESP_LOGI("config","Wi-Fi retry: result=%s failures=%u",esp_err_to_name(err),wifi_retry.failures);
+        if(err!=ESP_OK) wifi_retry.failed(now);
+    } else if(action==WifiRetry::Action::Disconnect) {
+        const auto err=esp_wifi_disconnect();
+        ESP_LOGW("config","Wi-Fi connection/DHCP deadline; reset link result=%s",esp_err_to_name(err));
+    }
 }
 esp_err_t DeviceConfig::start(bool force_setup) {
     // Never erase all NVS on errors: preserve the owner's stored data.
@@ -99,8 +133,9 @@ esp_err_t DeviceConfig::start(bool force_setup) {
     wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&init),"config","Wi-Fi init failed");
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM),"config","Wi-Fi storage failed");
-    ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,network_event,this),"config","Wi-Fi events failed");
-    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,network_event,this),"config","IP events failed");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,on_network_event,this),"config","Wi-Fi events failed");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,on_network_event,this),"config","IP events failed");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_LOST_IP,on_network_event,this),"config","IP lost events failed");
     wifi_config_t cfg{};
     if(setup) {
         snprintf(setup_password,sizeof setup_password,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());

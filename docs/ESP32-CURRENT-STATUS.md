@@ -15,6 +15,14 @@ Kontynuować wyłącznie EMOAI dla Waveshare ESP32-C6-Touch-AMOLED-2.16. Nie roz
 
 ## Ważne ograniczenia
 
+Przygotowywana poprawka po kolejnym zgłoszeniu użytkownika (jeszcze **niewgrana**): kontrolowane ponawianie Wi-Fi po 2/4/8/16/30 s, bez limitu prób; sprawdzanie wyniku `esp_wifi_connect`, obsługa utraty IP i 60-sekundowy limit próby połączenia/oczekiwania DHCP. Po limicie rozłączenie i następna próba bez kasowania ustawień. Poprzedni kod ignorował wynik ponownego łączenia. To wykryta luka, nie potwierdzona przyczyna konkretnego zerwania hotspotu. Odczyt konsoli przez 25 s nie dostarczył nowych wpisów. Test powrotu hotspotu wymaga osobnej zgody na wgranie i testu fizycznego.
+
+W tym samym niewgranym pakiecie rozglądanie i mruganie bezczynnych oczu korzysta z okresu 33 ms zamiast 66 ms. Pomiędzy ruchami pozostaje oszczędniejszy okres 66 ms. Dotychczas `active()` rozpoznawało tylko zadaną ekspresję, więc autonomiczne ruchy były traktowane jako bezruch. Jest już interpolacja smoothstep; nie zmieniono czasu ruchu ani prędkości zawrotów głowy. Okres timera nie gwarantuje zmierzonej liczby klatek ekranu, szczególnie podczas odtwarzania dźwięku.
+
+Błąd PONG/TX lock pozostaje osobną, **nierozwiązaną** usterką. Poprawka Wi-Fi nie jest dowodem jego usunięcia. Po zmianie binarnego pliku build-native poprzedni manifest wdrożenia opisuje nadal poprzednie wdrożenie, a nie nowy plik; przed kolejnym wgraniem wygenerować aktualny manifest.
+
+Weryfikacja przygotowanego pakietu: pełna kompilacja ESP-IDF zakończona kodem 0; aplikacja 0x1af920 bajtów, 76% partycji aplikacji wolne. Testy constexpr odzyskiwania Wi-Fi (odrzucenie próby, brak zdarzenia/DHCP, długotrwały brak sieci, reset opóźnienia po sukcesie) i wcześniejsze testy constexpr przeszły. 35 testów Node przeszło. Nie jest to potwierdzenie płynności ani ponownego łączenia na sprzęcie.
+
 Nowy pakiet: [komplet efektów i oszczędzanie energii](ESP32-EFFECTS-ENERGY.md) oraz [zaakceptowany profil głosu](ESP32-VOICE-STYLE.md). **Wgrany i zweryfikowany przez JTAG 2026-12-07 po osobnej zgodzie**; zawiera 17 dodatkowych efektów, narzędzie AI, kwiat przy głaskaniu, optymalizacje i zaczepki 15–30 minut. Log startu potwierdza połączenie Wi-Fi/API i samodzielną wypowiedź przekazaną do głośnika, zakończoną bez restartu. Ocena głosu i wszystkich efektów przez użytkownika pozostaje do wykonania. Audyt potwierdził brak natywnego narzędzia aktualnych wiadomości; ikona gazety tego nie zastępuje.
 
 Po potwierdzeniu nowych efektów log wykazał timeout blokady WebSocket podczas obsługi PONG, zakończony przerwaniem sesji. W tej sesji odnotowano także chwilową utratę hotspotu (beacon timeout). Nie uznawać rozmowy za długotrwale stabilną; potrzebne osobne odtworzenie i naprawa obsługi połączenia. Nie zmieniać gotowej grafiki w celu naprawiania transportu.

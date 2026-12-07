@@ -39,8 +39,9 @@ static Interaction state;
 static uint64_t ms(){return esp_timer_get_time()/1000;}
 static void render(lv_timer_t *timer){
     auto now=uint32_t(ms());eyes.draw(now);weather_visual.draw(now);effects.draw(now);
-    // Keep active expressions fluid; reduce redraw wakeups in uneventful idle.
-    uint32_t period=quiet_render&&!eyes.active()&&!effects.active()&&!weather_visual.active()?66:33;
+    // Idle scanning and blinking are motion too, even without an AI expression.
+    // Keep them at the active cadence; save redraws only between movements.
+    uint32_t period=quiet_render&&!eyes.moving(now)&&!effects.active()&&!weather_visual.active()?66:33;
     static uint32_t previous=33;if(previous!=period){lv_timer_set_period(timer,period);previous=period;}
 }
 static void show(const char *text){if(Lvgl_lock(100)==ESP_OK){lv_label_set_text(status,text);Lvgl_unlock();}}
@@ -238,12 +239,13 @@ void run(){
     };
     for(;;){
         uint64_t now=ms();
+        config.tick_network(now);
         KeyAction key_action=button.update(gpio_get_level(GPIO_NUM_10)==0,now);
         if(key_action==KeyAction::Setup){audio.upload=false;audio.ambient=false;setup_next_boot=true;esp_restart();}
         if(key_action==KeyAction::Press){
             last_activity=now;
             if(engaged) close("Rozmowa zatrzymana. KEY: zacznij ponownie.");
-            else if(!config.connected) show("Brak Wi-Fi. KEY 3 s: ustawienia.");
+            else if(!config.connected) show("Lacze ponownie Wi-Fi / KEY 3 s: ustawienia");
             else if(!config.time_ready()) show("Synchronizuje czas. Sprobuj za chwile.");
             else if(!audio.drained(true,now)) show("Koncze odtwarzanie. Nacisnij KEY ponownie.");
             else begin(true,Stimulus::None);
@@ -352,7 +354,7 @@ void run(){
         if(target_brightness!=brightness&&Lvgl_lock(100)==ESP_OK){display->Set_Backlight(target_brightness);brightness=target_brightness;Lvgl_unlock();}
         if(now-last_metrics>=60000){last_metrics=now;ESP_LOGI("EMOAI","Resources: heap=%lu min_heap=%lu display=%u%% mode=%s",(unsigned long)esp_get_free_heap_size(),(unsigned long)esp_get_minimum_free_heap_size(),unsigned(brightness),engaged?"conversation":"ambient");
             ESP_LOGI("EMOAI","Proactive gate: enabled=%d quiet=%d wifi=%d ready=%d ambient=%d spoken=%u wait_s=%lu idle_s=%lu",int(config.settings.proactive),int(config.quiet_now()),int(config.connected.load()),int(ready),int(state.ambient_enabled(now)),state.unsolicited_today,(unsigned long)(state.next_proactive>now?(state.next_proactive-now)/1000:0),(unsigned long)((now-state.last_contact)/1000));}
-        if(!engaged && now-last_status>15000){last_status=now;show(config.connected?(ready?"AI gotowa / KEY: mow":"Przygotowuje AI / KEY: rozmowa"):"Brak Wi-Fi / KEY 3 s: ustawienia");}
+        if(!engaged && now-last_status>15000){last_status=now;show(config.connected?(ready?"AI gotowa / KEY: mow":"Przygotowuje AI / KEY: rozmowa"):"Lacze ponownie Wi-Fi / KEY 3 s: ustawienia");}
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
