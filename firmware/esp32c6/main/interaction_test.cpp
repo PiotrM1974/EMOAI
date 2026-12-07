@@ -74,3 +74,16 @@ constexpr bool every_answer_reopens_full_followup() {
     return !s.can_upload(82000) && !s.speech_start(83000);
 }
 static_assert(every_answer_reopens_full_followup(), "Every commanded answer grants a fresh 10 seconds; spontaneous speech never does");
+
+constexpr bool hundred_turn_conversation() {
+    Interaction s;s.key(1000);
+    for(unsigned turn=0;turn<100;++turn) {
+        const uint64_t end=5000+turn*20000;
+        s.submitted();s.speaking();s.playback_finished(end);
+        if(!s.command_session || !s.can_upload(end+9999) || s.can_upload(end+10000))return false;
+        if(turn<99 && !s.speech_start(end+9999))return false;
+    }
+    s.tick(1995000);
+    return !s.can_upload(1995000) && !s.command_session;
+}
+static_assert(hundred_turn_conversation(), "100 turns must retain fresh follow-up windows and close only after silence");
