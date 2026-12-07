@@ -1,6 +1,6 @@
 # Wiadomości i diagnostyka mikrofonu — pakiet przygotowany 2026-12-07
 
-**Niewgrany: wymaga osobnej zgody na JTAG.** Obejmuje także kolejną korektę transportu: poll 500 ms, socket send 250 ms, priorytet WebSocket 7, TX lock 10000 ms, TCP_NODELAY i odliczanie do ponowienia API. Aktualnie na urządzeniu jest poprzedni pakiet z poll 100 ms, który zrywał kolejne sesje.
+**Wgrano przez JTAG po zgodzie użytkownika 2026-12-07; weryfikacja hash wszystkich trzech obrazów zakończona pomyślnie.** Rozruch audio i czujników potwierdzony; w logu pierwszego uruchomienia hotspot odrzucał próby (reason=201), więc uzyskanie DHCP i gotowość API nie są jeszcze potwierdzone. Obejmuje także kolejną korektę transportu: poll 500 ms, socket send 250 ms, priorytet WebSocket 7, TX lock 10000 ms, TCP_NODELAY i odliczanie do ponowienia API. Po wgraniu nowej wersji hotspot nadal odrzucał połączenie w pierwszych próbach; nie ma jeszcze potwierdzenia, czy jest to zachowanie hotspotu czy ustawień/sieci.
 
 ## Wiadomości
 
