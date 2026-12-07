@@ -12,7 +12,7 @@ struct Interaction {
     uint64_t deadline = 0;
     uint64_t suppress_until = 0;
     uint64_t last_contact = 0;
-    uint64_t next_proactive = 30ULL * 60 * 1000;
+    uint64_t next_proactive = 0;
     unsigned unsolicited_today = 0;
     int day_key = -1;
 
@@ -24,6 +24,9 @@ struct Interaction {
     }
     constexpr bool accepts_commands() const {
         return command_session && (mode == Mode::Listening || mode == Mode::FollowUp);
+    }
+    constexpr bool can_upload(uint64_t now) const {
+        return accepts_commands() && now >= suppress_until && (!deadline || now < deadline);
     }
     constexpr bool speech_start(uint64_t now) {
         if (deadline && now >= deadline) { close(now); return false; }
@@ -37,7 +40,9 @@ struct Interaction {
     constexpr void speaking() { mode = Mode::Speaking; deadline = 0; }
     // Must be called after the output queue AND hardware audio have drained.
     constexpr void playback_finished(uint64_t now) {
-        suppress_until = now + 800;
+        // The caller already drained DMA with a guard. Do not lose the start
+        // of a quick follow-up; extra suppression is only for ambient reactions.
+        suppress_until = command_session ? now : now + 800;
         mode = command_session ? Mode::FollowUp : Mode::Ambient;
         deadline = command_session ? now + 10000 : 0;
     }

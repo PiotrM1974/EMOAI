@@ -26,3 +26,38 @@ constexpr bool quiet_and_limits() {
     return s.may_initiate(9900000,true,false,true,2);
 }
 static_assert(quiet_and_limits(), "Proactivity must honor quiet time and limits");
+
+constexpr bool full_followup_window_after_hardware_drain() {
+    Interaction s;
+    s.key(1000); s.submitted(); s.speaking(); s.playback_finished(5000);
+    return s.can_upload(5000) && s.can_upload(14999) && !s.can_upload(15000);
+}
+static_assert(full_followup_window_after_hardware_drain(), "After hardware drain the whole 10 seconds must accept speech");
+
+constexpr bool standby_connection_does_not_authorize_audio() {
+    Interaction s;
+    // Transport may already be ready, but only KEY grants command permission.
+    if(s.can_upload(10000) || s.speech_start(10000)) return false;
+    s.key(10001);
+    if(!s.can_upload(10001)) return false;
+    s.submitted();s.speaking();s.playback_finished(12000);
+    if(!s.can_upload(21999) || s.can_upload(22000)) return false;
+    s.tick(22000);
+    return !s.can_upload(23000) && !s.speech_start(23000);
+}
+static_assert(standby_connection_does_not_authorize_audio(), "A ready transport must never bypass KEY or extend 10 seconds");
+
+constexpr bool every_answer_reopens_full_followup() {
+    Interaction s;s.key(1000);
+    for(unsigned turn=0;turn<4;++turn){
+        const uint64_t end=5000+turn*20000;
+        s.submitted();s.speaking();s.playback_finished(end);
+        if(!s.command_session || !s.can_upload(end) || !s.can_upload(end+9999) || s.can_upload(end+10000))return false;
+        if(turn<3 && !s.speech_start(end+9000))return false;
+    }
+    s.tick(75000);
+    if(s.can_upload(75000))return false;
+    s.initiated(80000);s.speaking();s.playback_finished(82000);
+    return !s.can_upload(82000) && !s.speech_start(83000);
+}
+static_assert(every_answer_reopens_full_followup(), "Every commanded answer grants a fresh 10 seconds; spontaneous speech never does");

@@ -281,6 +281,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.0.4
+  waveshare/qmi8658:
+    component_hash: 0f849356dfdcd3c868ad37a74a2cbb00892c69b3b1b18854172715f6eb980e5b
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.3.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.1
 direct_dependencies:
 - espressif/esp_codec_dev
 - espressif/esp_lcd_sh8601
@@ -289,6 +299,7 @@ direct_dependencies:
 - idf
 - lvgl/lvgl
 - waveshare/esp_lcd_touch_cst9217
-manifest_hash: 059deec7fe91e616184eb7e0bf90d77aef3dcee277dd67d229c83d9efe3f2777
+- waveshare/qmi8658
+manifest_hash: 6465435391c2185b1b0140408505a58e5f365e3eeb9c070c2483c6a5c9e0726e
 target: esp32c6
 version: 2.0.0

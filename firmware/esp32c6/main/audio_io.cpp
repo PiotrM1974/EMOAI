@@ -1,0 +1,98 @@
+#include "audio_io.hpp"
+#include "ambient.hpp"
+#include "runtime_policy.hpp"
+#include "codec_board.h"
+#include "codec_init.h"
+#include "power_bsp.h"
+#include "esp_timer.h"
+#include "esp_log.h"
+#include <cstring>
+namespace iskra {
+static uint64_t ms() {return esp_timer_get_time()/1000;}
+bool AudioIO::init(Realtime &ai) {
+    ai_=&ai;
+    output=xStreamBufferCreate(16384,1);events=xQueueCreate(8,sizeof(SoundEvent));
+    if(!output || !events || !ai.init(output)) return false;
+    set_codec_board_type("C6_AMOLED_2_16");
+    codec_init_cfg_t cfg{};cfg.in_mode=CODEC_I2S_MODE_TDM;cfg.out_mode=CODEC_I2S_MODE_TDM;
+    cfg.in_use_tdm=false;cfg.reuse_dev=false;
+    if(init_codec(&cfg)!=0) return false;
+    speaker_=get_playback_handle();microphone_=get_record_handle();
+    if(!speaker_ || !microphone_) return false;
+    esp_codec_dev_sample_info_t fs{};fs.sample_rate=24000;fs.channel=2;fs.bits_per_sample=16;
+    if(esp_codec_dev_open(speaker_,&fs)!=ESP_CODEC_DEV_OK || esp_codec_dev_open(microphone_,&fs)!=ESP_CODEC_DEV_OK) return false;
+    // Board schematic: AXP2101 ALDO2 drives NS4150B PA_CTRL (not an ESP GPIO).
+    if(esp_codec_dev_set_out_vol(speaker_,100)!=ESP_CODEC_DEV_OK) return false;
+    Axp2101_SetAldo2(1);
+    esp_codec_dev_set_in_gain(microphone_,24);
+    ESP_LOGI("EMOAI","Speaker volume=100; amplifier ALDO2 enabled");
+    // PCM buffers alone use 2880 bytes; codec calls and ESP logging also need
+    // stack. A real response exhausted the former 4096-byte allocation.
+    if(xTaskCreate(playback,"iskra_speaker",8192,this,7,nullptr)!=pdPASS) return false;
+    if(xTaskCreate(capture,"iskra_mic",8192,this,6,nullptr)!=pdPASS) return false;
+    ESP_LOGI("EMOAI","Audio ready: PCM24k stereo hardware, mono API; no recordings stored");
+    return true;
+}
+void AudioIO::capture(void *arg) {
+    auto self=static_cast<AudioIO*>(arg);AmbientDetector detector;
+    int16_t stereo[960],mono[480]; bool onset_sent=false;unsigned onset_frames=0;
+    for(;;) {
+        if(esp_codec_dev_read(self->microphone_,stereo,sizeof stereo)!=ESP_CODEC_DEV_OK) {
+            self->fault=true;vTaskDelay(pdMS_TO_TICKS(100));continue;
+        }
+        int64_t energy=0;
+        // Use the first physical microphone channel. Mixing microphones before
+        // phase/delay calibration could cancel the voice.
+        for(size_t i=0;i<480;++i) {mono[i]=stereo[i*2];energy+=int32_t(mono[i])*int32_t(mono[i]);}
+        const uint64_t now=ms();const uint32_t now32=now;
+        bool allowed=self->upload && int32_t(now32-self->upload_until.load())<0 && int32_t(now32-self->unmute_at.load())>=0;
+        if(allowed) {
+            if(!onset_sent && energy/480>600*600) {
+                if(++onset_frames>=2) {
+                    SoundEvent e{Stimulus::None,now,true};
+                    if(xQueueSend(self->events,&e,0)==pdTRUE) onset_sent=true;
+                }
+            } else if(!onset_sent) onset_frames=0;
+            if(!self->ai_->append(mono,480)) self->fault=true;
+        } else {onset_sent=false;onset_frames=0;}
+        auto stimulus=detector.frame(mono,480,now,self->ambient && !self->upload);
+        if(stimulus!=Stimulus::None) {SoundEvent e{stimulus,now,false};xQueueSend(self->events,&e,0);}
+    }
+}
+void AudioIO::playback(void *arg) {
+    auto self=static_cast<AudioIO*>(arg);int16_t mono[480],stereo[960];
+    bool announced=false;
+    for(;;) {
+        self->writing=true;
+        size_t bytes=xStreamBufferReceive(self->output,mono,sizeof mono,0);
+        bool real=bytes && !self->discard;
+        if(self->discard) announced=false;
+        if(!real) self->writing=false;
+        memset(stereo,0,sizeof stereo);
+        if(real) for(size_t i=0;i<bytes/2;++i) stereo[i*2]=stereo[i*2+1]=mono[i];
+        int result=esp_codec_dev_write(self->speaker_,stereo,real?bytes*2:sizeof stereo);
+        if(real && !announced) {
+            int peak=0;for(size_t i=0;i<bytes/2;++i){int v=mono[i];if(v<0)v=-v;if(v>peak)peak=v;}
+            ESP_LOGI("EMOAI","Speaker first PCM: bytes=%u peak=%d driver_result=%d stack_free=%u",unsigned(bytes),peak,result,unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+            announced=true;
+        }
+        if(result!=ESP_CODEC_DEV_OK) {
+            self->fault=true;vTaskDelay(pdMS_TO_TICKS(20));
+        }
+        if(real) self->last_write=uint32_t(ms());
+        self->writing=false;
+        // Gives the application a stable chance to observe the completed write;
+        // DMA continues playing. Empty writes feed silence, never repeat speech.
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+bool AudioIO::drained(bool done,uint64_t now) const {
+    // Order matters: once response.done is observed there are no new producers.
+    // Read last_write AFTER writing, so a just-finished final DMA submission
+    // cannot be combined with a stale timestamp (argument order is unspecified).
+    const size_t queued=xStreamBufferBytesAvailable(output);
+    const bool busy=writing.load();
+    const uint32_t last=last_write.load();
+    return playback_drained(done,queued,busy,last,uint32_t(now));
+}
+}
