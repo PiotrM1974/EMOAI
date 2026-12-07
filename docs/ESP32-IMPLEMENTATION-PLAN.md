@@ -22,7 +22,7 @@ Cel: natywny firmware Waveshare ESP32-C6-Touch-AMOLED-2.16 z mimiką, lokalną d
 
 ## Etapy i weryfikacja
 
-- [ ] Dwie zgodne kopie i instrukcja odzyskania, weryfikacja ID urządzenia.
+- [x] Dwie zgodne kopie i instrukcja odzyskania, weryfikacja ID urządzenia.
 - [x] Przypięte źródła Waveshare, natywny szkielet ESP-IDF, kompilacja.
 - [ ] Maszyna stanów komend/czuwania, progi i limity; testy hosta: hałas nie otwiera komend, mowa przed upływem 10 s kontynuuje turę, własny głos nie inicjuje zdarzeń.
 - [ ] Oczy: katalog ekspresji, kierunek spojrzenia, mruganie i gesty, lokalne przejścia.
@@ -41,5 +41,5 @@ Weryfikacja końcowa musi odróżniać implementację od pomiarów sprzętowych.
 - ESP-IDF 5.5.2: pełna kompilacja szkieletu zakończona kodem 0; `emoai.bin` ma 0x9ae70 bajtów (634480). Nie zawiera jeszcze działającej integracji OpenAI/audio/Wi-Fi.
 - Testy constexpr `main/interaction_test.cpp`: PASS. Sprawdzają granicę 10 s przed okresowym tickiem, brak uprawnień komend po zaczepce, czas tłumienia echa, ciszę nocną, brak sieci i limity dzienne. Test granicy najpierw wykazał błąd; po poprawce przeszedł.
 - Składnia skryptów PowerShell: PASS. Nie jest to dowód wykonanego odzyskania firmware’u.
-- Pierwszy odczyt JTAG: 16777216 bajtów, zakończony bez błędu. Drugi odczyt trwa; brak zgody technicznej na Flash do porównania hashy.
+- Dwa odczyty JTAG zakończone kodem 0: każdy 16777216 bajtów. SHA-256 obu: `ABB753F769BB352300EBC5DE7488F754FE8B4089B27ECE6F8B3B0B02A4ACCB14`. Lokalny manifest utworzony przez `Verify-Backup.ps1`; oba logi potwierdzają serial EMOAI. Kopie i manifest pozostają poza Git. Rzeczywiste przywracanie nie było wykonywane.
 - Niczego nie wgrano. Nie wykonano pomiaru płynności, zużycia RAM podczas rozmowy ani kalibracji mikrofonu.
