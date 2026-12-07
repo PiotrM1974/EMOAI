@@ -15,13 +15,15 @@ Kontynuować wyłącznie EMOAI dla Waveshare ESP32-C6-Touch-AMOLED-2.16. Nie roz
 
 ## Ważne ograniczenia
 
-Nowy pakiet źródeł: [komplet efektów i oszczędzanie energii](ESP32-EFFECTS-ENERGY.md). **Przygotowany, niewgrany**; zawiera 17 dodatkowych efektów, sterowanie nimi przez AI, kwiat przy głaskaniu i optymalizacje. Nie przypisywać tych funkcji obecnemu firmware’owi urządzenia przed nową zgodą i weryfikacją. Audyt potwierdził brak natywnego narzędzia aktualnych wiadomości; ikona gazety tego nie zastępuje.
+Nowy pakiet: [komplet efektów i oszczędzanie energii](ESP32-EFFECTS-ENERGY.md) oraz [zaakceptowany profil głosu](ESP32-VOICE-STYLE.md). **Wgrany i zweryfikowany przez JTAG 2026-12-07 po osobnej zgodzie**; zawiera 17 dodatkowych efektów, narzędzie AI, kwiat przy głaskaniu, optymalizacje i zaczepki 15–30 minut. Log startu potwierdza połączenie Wi-Fi/API i samodzielną wypowiedź przekazaną do głośnika, zakończoną bez restartu. Ocena głosu i wszystkich efektów przez użytkownika pozostaje do wykonania. Audyt potwierdził brak natywnego narzędzia aktualnych wiadomości; ikona gazety tego nie zastępuje.
 
 Po potwierdzeniu nowych efektów log wykazał timeout blokady WebSocket podczas obsługi PONG, zakończony przerwaniem sesji. W tej sesji odnotowano także chwilową utratę hotspotu (beacon timeout). Nie uznawać rozmowy za długotrwale stabilną; potrzebne osobne odtworzenie i naprawa obsługi połączenia. Nie zmieniać gotowej grafiki w celu naprawiania transportu.
 
 Brak pełnego AEC, rozpoznawania osób, trwałej pamięci rozmów, aktualnych wiadomości/poczty i integracji Hue/Samsung/Play. NVS tej wersji nie jest szyfrowane. Nie ma twardego miesięcznego limitu wydatków API. Nie deklarować idealnej kopii wszystkich animacji symulatora.
 
 ## Zasady kontynuacji
+
+Po najnowszym wdrożeniu użytkownik potwierdził kwiatek i uśmiech przy głaskaniu. Zgłosił jednak zakończenie rozmowy po około czterech swoich wypowiedziach; log potwierdził ponowne wystąpienie błędu PONG/TX lock i automatyczny powrót połączenia po 30 s. Nie uznawać tej usterki za naprawioną ani mylić z limitem tur (takiego limitu nie ma). Szczegóły w ESP32-EFFECTS-ENERGY.md.
 
 Przygotowywać i kompilować zmiany, ale **pytać przed każdym kolejnym wgrywaniem na urządzenie**. Odpowiedź „kontynuuj” zatwierdziła ostatni konkretny pakiet, nie wszystkie przyszłe wdrożenia. JTAG jest wymagany; wybierać sprzęt po zweryfikowanym serialu, nie numerze COM.
 

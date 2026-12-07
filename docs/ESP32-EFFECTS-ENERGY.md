@@ -1,7 +1,13 @@
-# ESP32: komplet efektów i optymalizacja — pakiet do zatwierdzenia
+# ESP32: komplet efektów i optymalizacja — wdrożony pakiet
 
 Data: 2026-12-07. Wyłącznie EMOAI, Waveshare ESP32-C6-Touch-AMOLED-2.16.
-**Zmiany w źródłach, nie wgrane. Przed JTAG wymagana nowa zgoda użytkownika.**
+**Wgrano przez JTAG 2026-12-07 po zgodzie „ok implementujmy razem z resztą poprawek”.** Zapis i sprawdzenie hash bootloadera, tabeli partycji i aplikacji zakończone poprawnie. Nowa pełna kopia 16 MiB została sprawdzona z układem przed zapisem; nie publikować jej ani logów zawierających identyfikatory sieci.
+
+Test startu: audio i IMU gotowe, hotspot połączony, API gotowe. W logu wystąpiła samodzielna reakcja na lokalny bodziec, pierwsze PCM oddano do sterownika głośnika z wynikiem 0, po czym sesja prawidłowo się zamknęła bez otwierania komend. To potwierdza ścieżkę programową; nie zastępuje odsłuchu użytkownika. Głos i efekty wymagają oceny na urządzeniu. Zestaw 35 testów Node i natywne testy kompilowane przeszły. Znany wcześniejszy problem PONG nie jest uznany za rozwiązany na podstawie krótkiego startu.
+
+Test użytkownika po wdrożeniu: **uśmiech i kwiatek przy przesunięciu palca potwierdzone**. Użytkownik zgłosił powrót do KEY po około czwartej swojej wypowiedzi. Log kolejnego monitorowania zawiera `Could not lock ws-client within 2000 timeout for PONG`, błędy wysyłania i zamknięcie sesji. Po około 30 s urządzenie odtworzyło gotowe połączenie. Nie ma limitu czterech tur w `Interaction`; nie usuwać bramki 10 s w celu maskowania błędu transportu. Na końcu obserwacji: proaktywność włączona, poza ciszą nocną, Wi-Fi/API gotowe, jedna samodzielna wypowiedź, czas do kolejnej okazji 823 s. Minimum sterty 54140 B, wolne w czuwaniu około 72,7 KB. To krótki pomiar, nie najgorszy możliwy przypadek.
+
+Do dalszej diagnostyki: PONG w esp_websocket_client 1.8.0 nie uzyskał `tx_lock` w 2 s. Aplikacja używa osobnego TX lock i wysyła ramki mikrofonu co 20 ms z limitem pojedynczego wywołania 500 ms. Odbiór audio może czekać na pierścień głośnika. Sama inspekcja nie dowodzi, czy źródłem jest przeciążenie wysyłania, blokada TLS, czy opóźnienie hotspotu; nie nazywać żadnej z tych hipotez potwierdzoną przyczyną. Potrzebny pomiar czasu wysyłania i test wielu kolejnych tur. Nie wdrożono dodatkowej poprawki transportu.
 
 ## Audyt wiadomości z Polski i świata
 

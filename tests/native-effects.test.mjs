@@ -5,6 +5,13 @@ const root=new URL('../firmware/esp32c6/main/',import.meta.url);
 const read=n=>readFileSync(new URL(n,root),'utf8');
 const config=JSON.parse(read('realtime.cpp').match(/R"JSON\(([\s\S]*?)\)JSON"/)[1]).session;
 const contract=JSON.parse(readFileSync(new URL('../contracts/iskra.json',import.meta.url),'utf8'));
+test('approved cartoon voice keeps Marin and original PCM clock',()=>{
+  assert.equal(config.audio.output.voice,'marin');
+  assert.equal(config.audio.output.format.rate,24000);
+  assert.match(config.instructions,/GLOS ISKRY:/);
+  assert.match(config.instructions,/dwa razy zwykle tempo/);
+  assert.match(config.instructions,/na prosbe uzytkownika zwolnij/i);
+});
 test('AI exposes every planned visual effect, including flower, and clear',()=>{
   const tool=config.tools.find(t=>t.name==='set_face_effect');
   const names=tool.parameters.properties.effect.enum;
