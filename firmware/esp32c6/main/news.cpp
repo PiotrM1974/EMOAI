@@ -57,7 +57,8 @@ bool News::start(const char*call,uint32_t session,Scope requested){
 void News::release(){free(result_);result_=nullptr;busy_=false;}
 void News::worker(void*arg){auto self=static_cast<News*>(arg);self->fetch();self->done_=true;vTaskDelete(nullptr);}
 void News::fetch(){
-    auto w=new(std::nothrow)Work{};if(!w)return;
+    auto w=new(std::nothrow)Work{};
+    if(!w){ESP_LOGE("EMOAI","News unavailable: not enough heap for parser workspace");return;}
     const int64_t deadline=esp_timer_get_time()/1000+22000;
     unsigned feeds=scope==All?2:1,success=0;
     for(unsigned i=0;i<feeds&&esp_timer_get_time()/1000<deadline;++i)
