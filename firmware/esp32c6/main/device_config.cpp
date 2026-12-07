@@ -16,7 +16,7 @@
 #include <ctime>
 
 namespace iskra {
-static constexpr char page[]=R"HTML(<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ISKRA — konfiguracja</title><style>body{background:#101820;color:#eef;font:18px system-ui;max-width:520px;margin:32px auto;padding:20px}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px;font:inherit;border-radius:8px}button{background:#54eaff;border:0}label{display:block}input[type=checkbox]{width:auto}small{color:#abc}</style><h1>ISKRA</h1><p>Połącz urządzenie z Wi-Fi 2,4 GHz i swoim API OpenAI.</p><form id=f><label>Nazwa sieci<input name=ssid required maxlength=32 autocomplete=off></label><label>Hasło Wi-Fi<input name=password type=password maxlength=63 autocomplete=new-password></label><label>Klucz API OpenAI<input name=api_key type=password required minlength=20 maxlength=255 autocomplete=new-password></label><label>Model Realtime<input name=model value=gpt-realtime required maxlength=47></label><label><input name=proactive type=checkbox checked> Samodzielne zaczepki (poza 22:00–08:00)</label><small>W czuwaniu dźwięk jest analizowany lokalnie. Klucz pozostaje w pamięci urządzenia; ta wersja testowa nie szyfruje pamięci Flash.</small><button>Zapisz i uruchom</button></form><p id=s></p><script>f.onsubmit=async e=>{e.preventDefault();s.textContent='Zapisywanie…';try{let c=await(await fetch('/token')).json();let d=Object.fromEntries(new FormData(f));d.proactive=f.proactive.checked;let r=await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json','X-Iskra-Token':c.token},body:JSON.stringify(d)});s.textContent=await r.text();if(r.ok)f.reset()}catch(e){s.textContent='Brak połączenia. Pozostań w sieci ISKRA-SETUP.'}};</script></html>)HTML";
+static constexpr char page[]=R"HTML(<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ISKRA — konfiguracja</title><style>body{background:#101820;color:#eef;font:18px system-ui;max-width:520px;margin:32px auto;padding:20px}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px;font:inherit;border-radius:8px}button{background:#54eaff;border:0}label{display:block}input[type=checkbox]{width:auto}small{color:#abc}</style><h1>ISKRA</h1><p>Połącz urządzenie z Wi-Fi 2,4 GHz. Klucz API wpisz tylko wtedy, gdy chcesz go zmienić; przy pierwszej konfiguracji jest wymagany.</p><form id=f><label>Nazwa sieci<input name=ssid required maxlength=32 autocomplete=off></label><label>Hasło Wi-Fi<input name=password type=password maxlength=63 autocomplete=new-password></label><label>Klucz API OpenAI<input name=api_key type=password minlength=20 maxlength=255 autocomplete=new-password placeholder="Puste pole zachowa zapisany klucz"></label><label>Model Realtime<input name=model value=gpt-realtime required maxlength=47></label><label><input name=proactive type=checkbox checked> Samodzielne zaczepki (poza 22:00–08:00)</label><small>W czuwaniu dźwięk jest analizowany lokalnie. Klucz pozostaje w pamięci urządzenia; ta wersja testowa nie szyfruje pamięci Flash.</small><button>Zapisz i uruchom</button></form><p id=s></p><script>f.onsubmit=async e=>{e.preventDefault();s.textContent='Zapisywanie…';try{let c=await(await fetch('/token')).json();let d=Object.fromEntries(new FormData(f));d.proactive=f.proactive.checked;let r=await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json','X-Iskra-Token':c.token},body:JSON.stringify(d)});s.textContent=await r.text();if(r.ok)f.reset()}catch(e){s.textContent='Brak połączenia. Pozostań w sieci ISKRA-SETUP.'}};</script></html>)HTML";
 static void no_cache(httpd_req_t *r) {
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
@@ -46,10 +46,13 @@ static esp_err_t save(httpd_req_t *r) {
         have+=n;
     }
     cJSON *j=cJSON_ParseWithLength(body,have);
-    Settings next;
+    Settings next=self->settings;
+    auto key=cJSON_GetObjectItemCaseSensitive(j,"api_key");
+    bool key_ok=!key || (cJSON_IsString(key) && key->valuestring && strlen(key->valuestring)<sizeof next.api_key);
+    if(key_ok && cJSON_IsString(key) && *key->valuestring) strcpy(next.api_key,key->valuestring);
     bool valid=j && copy_field(j,"ssid",next.ssid,sizeof next.ssid)
         && copy_field(j,"password",next.password,sizeof next.password,true)
-        && copy_field(j,"api_key",next.api_key,sizeof next.api_key)
+        && key_ok
         && copy_field(j,"model",next.model,sizeof next.model)
         && strlen(next.api_key)>=20 && valid_token(next.api_key)
         && (!*next.password || (strlen(next.password)>=8 && strlen(next.password)<=63));
