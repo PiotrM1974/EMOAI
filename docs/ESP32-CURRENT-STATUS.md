@@ -43,6 +43,10 @@ Po potwierdzeniu nowych efektów log wykazał timeout blokady WebSocket podczas 
 
 Brak pełnego AEC, rozpoznawania osób, trwałej pamięci rozmów, aktualnych wiadomości/poczty i integracji Hue/Samsung/Play. NVS tej wersji nie jest szyfrowane. Nie ma twardego miesięcznego limitu wydatków API. Nie deklarować idealnej kopii wszystkich animacji symulatora.
 
+## Stan gazety — źródła przygotowane 2026-12-07
+
+Po 2 minutach bezczynności, gdy urządzenie jest w stanie czuwania, ekran pokazuje lokalną animację czytania gazety. Oczy są zasłonięte i co około 14 s unoszą się nad gazetę, spoglądają w lewo i prawo, po czym chowają się. Aktywność kończy ten stan. Zmiana jest obecna w źródłach firmware i symulatora; nie była budowana ani wgrywana na płytkę. Bieżące firmware urządzenia pozostaje bez tej funkcji. Klucza API nie dodano do dokumentacji ani synchronizacji.
+
 ## Zasady kontynuacji
 
 Po najnowszym wdrożeniu użytkownik potwierdził kwiatek i uśmiech przy głaskaniu. Zgłosił jednak zakończenie rozmowy po około czterech swoich wypowiedziach; log potwierdził ponowne wystąpienie błędu PONG/TX lock i automatyczny powrót połączenia po 30 s. Nie uznawać tej usterki za naprawioną ani mylić z limitem tur (takiego limitu nie ma). Szczegóły w ESP32-EFFECTS-ENERGY.md.
