@@ -59,6 +59,12 @@ Po najnowszym wdrożeniu użytkownik potwierdził kwiatek i uśmiech przy głask
 
 Przygotowywać i kompilować zmiany, ale **pytać przed każdym kolejnym wgrywaniem na urządzenie**. Odpowiedź „kontynuuj” zatwierdziła ostatni konkretny pakiet, nie wszystkie przyszłe wdrożenia. JTAG jest wymagany; wybierać sprzęt po zweryfikowanym serialu, nie numerze COM.
 
+## Kompilacja GCC naprawiona — 2026-12-07
+
+Po zgodzie użytkownika ponownie zainstalowano oficjalny toolchain RISC-V GCC 14.2.0 z lokalnego archiwum Espressif. Błąd Windows 623 nadal występuje przy uruchamianiu kompilatora wewnątrz ograniczonego procesu Codexa; kompilator działa poprawnie poza tym ograniczeniem. W `firmware/esp32c6/Build.ps1` poprawiono `IDF_TOOLS_PATH`, które musi wskazywać katalog bazowy `C:/Espressif`, nie podkatalog `tools`. Pierwszy pełny build wykrył też błąd `-Werror=misleading-indentation` w ograniczaniu ruchu oczu nad gazetą; warunki rozdzielono na osobne linie.
+
+Weryfikacja po poprawkach: sprawdzenia kompilacyjne C++ PASS i pełny build ESP-IDF GCC PASS. `emoai.bin` ma 0x1b3770 B, partycja aplikacji 0x700000 B, wolne 0x54c890 B (76%). Pojawiają się ostrzeżenia z zależności Waveshare/LVGL i brak `ESP_IDF_VERSION` w środowisku, ale kompilacja kończy się kodem 0. To potwierdza kompilację, nie test działania na płytce. Niczego nie wgrywano; klucz API nie był odczytywany ani zmieniany.
+
 Istnieją dwie zgodne pełne kopie Flash, prywatny manifest i logi. Nie publikować ich ani identyfikatorów urządzeń. Rzeczywistego przywracania całej kopii nie testowano. Weryfikacja zapisu Flash wymaga `esp verify_bank_hash`; generic `verify_image` z surowym offsetem Flash był błędny.
 
 Synchronizacja obecnego etapu obejmuje źródła runtime’u, konfigurację budowania i dokumentację bez prywatnych identyfikatorów. Skrypty JTAG/odtwarzania i monitor z lokalnymi identyfikatorami pozostają poza tą aktualizacją po odrzuceniu ich publikacji przez automatyczną kontrolę. **Przed użyciem skryptów z repo sprawdzić ich aktualność i metodę weryfikacji; nie zakładać, że odpowiadają najnowszym lokalnym plikom.** Przy przenoszeniu na inny komputer trzeba osobno bezpiecznie przenieść prywatną kopię/manifest i aktualne skrypty urządzenia.
