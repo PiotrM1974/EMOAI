@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 #include "esp_log.h"
 #include <cstring>
+#include <cmath>
 namespace iskra {
 static uint64_t ms() {return esp_timer_get_time()/1000;}
 bool AudioIO::init(Realtime &ai) {
@@ -24,7 +25,8 @@ bool AudioIO::init(Realtime &ai) {
     // Board schematic: AXP2101 ALDO2 drives NS4150B PA_CTRL (not an ESP GPIO).
     if(esp_codec_dev_set_out_vol(speaker_,100)!=ESP_CODEC_DEV_OK) return false;
     Axp2101_SetAldo2(1);
-    esp_codec_dev_set_in_gain(microphone_,24);
+    if(esp_codec_dev_set_in_gain(microphone_,24)!=ESP_CODEC_DEV_OK)return false;
+    ESP_LOGI("EMOAI","Microphone requested gain=24 dB channel=first; codec wrapper does not verify register writes");
     ESP_LOGI("EMOAI","Speaker volume=100; amplifier ALDO2 enabled");
     // PCM buffers alone use 2880 bytes; codec calls and ESP logging also need
     // stack. A real response exhausted the former 4096-byte allocation.
@@ -36,6 +38,8 @@ bool AudioIO::init(Realtime &ai) {
 void AudioIO::capture(void *arg) {
     auto self=static_cast<AudioIO*>(arg);AmbientDetector detector;
     int16_t stereo[960],mono[480]; bool onset_sent=false;unsigned onset_frames=0;
+    uint64_t previous_read=0,metrics_at=0;int64_t left_energy=0,right_energy=0;
+    unsigned metric_samples=0,peak_left=0,peak_right=0,clipped=0,max_gap=0,gaps=0;
     for(;;) {
         if(esp_codec_dev_read(self->microphone_,stereo,sizeof stereo)!=ESP_CODEC_DEV_OK) {
             self->fault=true;vTaskDelay(pdMS_TO_TICKS(100));continue;
@@ -47,14 +51,23 @@ void AudioIO::capture(void *arg) {
         const uint64_t now=ms();const uint32_t now32=now;
         bool allowed=self->upload && int32_t(now32-self->upload_until.load())<0 && int32_t(now32-self->unmute_at.load())>=0;
         if(allowed) {
+            if(previous_read){const unsigned gap=unsigned(now-previous_read);if(gap>max_gap)max_gap=gap;if(gap>60)++gaps;}
+            previous_read=now;if(!metrics_at)metrics_at=now;
+            for(size_t i=0;i<480;++i){int l=stereo[i*2],r=stereo[i*2+1];left_energy+=int64_t(l)*l;right_energy+=int64_t(r)*r;
+                unsigned al=unsigned(l<0?-l:l),ar=unsigned(r<0?-r:r);if(al>peak_left)peak_left=al;if(ar>peak_right)peak_right=ar;if(al>=32760||ar>=32760)++clipped;}
+            metric_samples+=480;
+            if(now-metrics_at>=1000){
+                ESP_LOGI("EMOAI","Mic levels: left_rms=%u right_rms=%u left_peak=%u right_peak=%u clipped=%u max_read_gap_ms=%u gaps_over_60ms=%u",unsigned(std::sqrt(double(left_energy)/metric_samples)),unsigned(std::sqrt(double(right_energy)/metric_samples)),peak_left,peak_right,clipped,max_gap,gaps);
+                metrics_at=now;left_energy=right_energy=0;metric_samples=peak_left=peak_right=clipped=max_gap=gaps=0;
+            }
             if(!onset_sent && energy/480>600*600) {
                 if(++onset_frames>=2) {
                     SoundEvent e{Stimulus::None,now,true};
-                    if(xQueueSend(self->events,&e,0)==pdTRUE) onset_sent=true;
+                    if(xQueueSend(self->events,&e,0)==pdTRUE){onset_sent=true;ESP_LOGI("EMOAI","Mic local onset detected");}
                 }
             } else if(!onset_sent) onset_frames=0;
             if(!self->ai_->append(mono,480)) self->fault=true;
-        } else {onset_sent=false;onset_frames=0;}
+        } else {onset_sent=false;onset_frames=0;previous_read=metrics_at=0;left_energy=right_energy=0;metric_samples=peak_left=peak_right=clipped=max_gap=gaps=0;}
         auto stimulus=detector.frame(mono,480,now,self->ambient && !self->upload);
         if(stimulus!=Stimulus::None) {SoundEvent e{stimulus,now,false};xQueueSend(self->events,&e,0);}
     }

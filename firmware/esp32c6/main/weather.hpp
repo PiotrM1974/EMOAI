@@ -12,6 +12,7 @@ public:
     uint32_t generation=0;
     unsigned period=0; // 0=current, 1=today, 2=tomorrow
     bool start(const char *call,uint32_t session,unsigned requested_period);
+    bool busy()const{return busy_;}
     bool poll(){if(!done_.exchange(false))return false;busy_=false;return true;}
 };
 }

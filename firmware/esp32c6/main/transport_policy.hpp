@@ -2,8 +2,11 @@
 #include <cstddef>
 namespace iskra {
 struct TransportPolicy {
-    static constexpr int socket_write_ms=250, poll_ms=100;
-    static constexpr int control_lock_ms=5000, websocket_priority=7;
+    // Hardware regression: 100 ms failed on ordinary 1327-byte microphone
+    // frames. Restore the earlier 500 ms poll allowance, retaining bounded
+    // blocking socket writes and higher-priority control-frame handling.
+    static constexpr int socket_write_ms=250, poll_ms=500;
+    static constexpr int control_lock_ms=10000, websocket_priority=7;
     static constexpr size_t fragment_bytes=2048, max_message_bytes=8192;
     // WS checks writability, then writes a header and payload via TLS.
     // Nominal sizing only: mbedTLS may perform several positive partial socket

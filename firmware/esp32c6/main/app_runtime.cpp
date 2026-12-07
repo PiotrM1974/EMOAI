@@ -7,6 +7,7 @@
 #include "eyes.hpp"
 #include "setup_screen.hpp"
 #include "weather.hpp"
+#include "news.hpp"
 #include "weather_visual.hpp"
 #include "face_effects.hpp"
 #include "sensory.hpp"
@@ -36,6 +37,7 @@ static DeviceConfig config;
 static Realtime ai;
 static AudioIO audio;
 static Weather weather;
+static News news;
 static Interaction state;
 static uint64_t ms(){return esp_timer_get_time()/1000;}
 static void render(lv_timer_t *timer){
@@ -83,7 +85,9 @@ static void publish_gate(bool ready){
     eyes.set_idle(state.ambient_enabled(ms()));
     audio.upload_until=uint32_t(state.deadline);
     audio.unmute_at=uint32_t(state.suppress_until);
-    audio.upload=ready && state.can_upload(ms());
+    const bool upload=ready && state.can_upload(ms());
+    if(upload!=audio.upload.load())ESP_LOGI("EMOAI","Command microphone gate=%s",upload?"open":"closed");
+    audio.upload=upload;
     audio.ambient=state.ambient_enabled(ms());
 }
 static bool apply_face(const char *arguments){
@@ -199,19 +203,19 @@ void run(){
         for(;;){if(button.update(gpio_get_level(GPIO_NUM_10)==0,ms())==KeyAction::Setup){setup_next_boot=true;esp_restart();}vTaskDelay(pdMS_TO_TICKS(10));}
     }
     bool ready=false,engaged=false,done=false,had_audio=false,tools=false,silent=false,awaiting_commit=false;
-    ResponsePolicy response_policy;unsigned weather_calls=0;
+    ResponsePolicy response_policy;unsigned weather_calls=0,news_calls=0;
     Stimulus pending=Stimulus::None;
     uint64_t request_deadline=0,next_imu=0,last_touch=0,last_status=0;
     MotionDetector motion;
     uint64_t next_warmup=0,connection_started=0,key_started=0;
     uint64_t last_activity=ms(),last_metrics=0;uint8_t brightness=100;
     uint32_t session_generation=0;
-    bool weather_pending=false,waiting_tool_done=false,weather_result_ready=false;
+    bool weather_pending=false,news_pending=false,waiting_tool_done=false,weather_result_ready=false;
     auto close=[&](const char *why){
         audio.upload=false;audio.ambient=false;audio.discard=true;
         ai.stop();state.close(ms());ready=false;engaged=false;done=false;pending=Stimulus::None;awaiting_commit=false;request_deadline=0;
         next_warmup=ms()+1000;esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-        ++session_generation;weather_pending=false;waiting_tool_done=false;weather_result_ready=false;
+        ++session_generation;weather_pending=false;news_pending=false;waiting_tool_done=false;weather_result_ready=false;
         show(why);ESP_LOGI("EMOAI","Session closed: %s; command microphone disabled",why);
     };
     auto activate=[&](){
@@ -223,9 +227,9 @@ void run(){
     auto begin=[&](bool command,Stimulus cause){
         esp_wifi_set_ps(WIFI_PS_NONE);
         audio.upload=false;audio.ambient=false;audio.discard=false;audio.fault=false;
-        done=false;had_audio=false;tools=false;silent=false;response_policy={};weather_calls=0;awaiting_commit=false;
+        done=false;had_audio=false;tools=false;silent=false;response_policy={};weather_calls=0;news_calls=0;awaiting_commit=false;
         pending=cause;engaged=true;key_started=ms();
-        ++session_generation;weather_pending=false;waiting_tool_done=false;weather_result_ready=false;
+        ++session_generation;weather_pending=false;news_pending=false;waiting_tool_done=false;weather_result_ready=false;
         if(command) state.key(ms());else state.initiated(ms());
         if(ready && ai.active()) activate();
         else {
@@ -282,6 +286,16 @@ void run(){
         if(event!=Stimulus::None && ready && state.may_initiate(now,config.settings.proactive,config.quiet_now(),config.connected,config.day_key()) && !engaged && audio.drained(true,now))begin(false,event);
         if(!engaged && ready && now-state.last_contact>=900000 && state.may_initiate(now,config.settings.proactive,config.quiet_now(),config.connected,config.day_key()) && audio.drained(true,now))begin(false,Stimulus::Idle);
         AiEvent e{};
+        if(news.poll()){
+            if(news_pending && engaged && news.generation==session_generation){
+                news_pending=false;weather_result_ready=true;
+                if(news.ok){effect("news",8000);show("Wiadomosci / podaje zrodla");}
+                const bool sent=ai.tool_result(news.call_id,news.result());
+                if(!sent)close("Blad przeslania wiadomosci. Sprobuj KEY.");
+                else if(waiting_tool_done&&!weather_pending){waiting_tool_done=false;had_audio=false;finish_response();}
+            }
+            news.release();
+        }
         if(weather.poll() && weather_pending && engaged && weather.generation==session_generation){
             show_weather_result();
             weather_pending=false;weather_result_ready=true;
@@ -297,17 +311,28 @@ void run(){
                     request_deadline=0;show("AI gotowa / KEY: mow");
                     ESP_LOGI("EMOAI","Standby connection ready; microphone upload disabled");
                 }
-            }else if(e.type==AiEventType::SpeechStart){if(state.can_upload(ms()))state.speech_start(ms());}
+            }else if(e.type==AiEventType::SpeechStart){ESP_LOGI("EMOAI","Server VAD speech start");if(state.can_upload(ms()))state.speech_start(ms());}
             else if(e.type==AiEventType::SpeechStop && state.accepts_commands()){
+                ESP_LOGI("EMOAI","Server VAD speech stop");
                 audio.upload=false;state.submitted();awaiting_commit=true;request_deadline=ms()+30000;show("Mysle...");face("thinking",8000);
             }else if(e.type==AiEventType::InputCommitted && awaiting_commit){
-                awaiting_commit=false;done=false;had_audio=false;tools=false;silent=false;response_policy={};weather_calls=0;send_screen_context();ai.response();
+                awaiting_commit=false;done=false;had_audio=false;tools=false;silent=false;response_policy={};weather_calls=0;news_calls=0;send_screen_context();ai.response();
             }else if(e.type==AiEventType::AudioStarted){
                 if(!state.command_session){state.proactive_audio_started(ms(),esp_random());ESP_LOGI("EMOAI","Proactive speech started: today=%u",state.unsolicited_today);}
                 had_audio=true;state.speaking();audio.upload=false;audio.ambient=false;show("Mowie...");request_deadline=ms()+60000;
             }else if(e.type==AiEventType::Tool){
                 tools=true;bool ok=false;
                 ESP_LOGI("EMOAI","Tool received: %s",e.name);
+                if(!strcmp(e.name,"get_news")){
+                    cJSON *args=cJSON_Parse(e.arguments);auto s=cJSON_GetObjectItemCaseSensitive(args,"scope");
+                    News::Scope scope=News::Poland;bool valid=cJSON_IsObject(args)&&cJSON_GetArraySize(args)==1&&cJSON_IsString(s);
+                    if(valid){if(!strcmp(s->valuestring,"WORLD"))scope=News::World;else if(!strcmp(s->valuestring,"WARSAW"))scope=News::Warsaw;else if(!strcmp(s->valuestring,"ALL"))scope=News::All;else if(strcmp(s->valuestring,"PL"))valid=false;}
+                    cJSON_Delete(args);
+                    if(valid&&news_calls<2&&!weather.busy()&&!news.busy()&&news.start(e.call_id,session_generation,scope)){
+                        ++news_calls;news_pending=true;request_deadline=ms()+45000;show("Pobieram aktualne wiadomosci...");
+                    }else ai.tool_result(e.call_id,"{\"ok\":false,\"reason\":\"news_unavailable_or_busy\"}");
+                    continue;
+                }
                 if(!strcmp(e.name,"get_weather_warsaw")){
                     cJSON *args=cJSON_Parse(e.arguments);
                     auto p=cJSON_GetObjectItemCaseSensitive(args,"period");
@@ -316,7 +341,7 @@ void run(){
                     if(p){valid=valid&&cJSON_IsString(p);if(valid){if(!strcmp(p->valuestring,"tomorrow"))period=2;else if(!strcmp(p->valuestring,"today"))period=1;else if(strcmp(p->valuestring,"current"))valid=false;}}
                     else if(cJSON_GetArraySize(args))valid=false;
                     cJSON_Delete(args);
-                    if(valid && weather_calls<2 && !weather_pending && weather.start(e.call_id,session_generation,period)){
+                    if(valid && weather_calls<2 && !weather_pending && !news.busy() && weather.start(e.call_id,session_generation,period)){
                         ++weather_calls;weather_pending=true;request_deadline=ms()+30000;show("Sprawdzam pogode: Warszawa...");
                     }else ai.tool_result(e.call_id,"{\"ok\":false,\"reason\":\"weather_unavailable_or_busy\"}");
                     continue;
@@ -326,7 +351,7 @@ void run(){
                 else if(!strcmp(e.name,"stay_silent") && !state.command_session){silent=true;ok=true;ESP_LOGI("EMOAI","Proactive choice: stay_silent (no daily speech count)");}
                 ai.tool_result(e.call_id,ok?"{\"ok\":true}":"{\"ok\":false,\"reason\":\"invalid_or_unavailable\"}");
             }else if(e.type==AiEventType::Done){
-                if(weather_pending){waiting_tool_done=true;request_deadline=ms()+30000;}
+                if(weather_pending||news_pending){waiting_tool_done=true;request_deadline=ms()+(news_pending?45000:30000);}
                 else finish_response();
             }else if(e.type==AiEventType::Fault || e.type==AiEventType::Disconnected){
                 ESP_LOGW("EMOAI","AI end event=%d cause=%s",int(e.type),e.name);
@@ -364,7 +389,13 @@ void run(){
         if(target_brightness!=brightness&&Lvgl_lock(100)==ESP_OK){display->Set_Backlight(target_brightness);brightness=target_brightness;Lvgl_unlock();}
         if(now-last_metrics>=60000){last_metrics=now;ESP_LOGI("EMOAI","Resources: heap=%lu min_heap=%lu display=%u%% mode=%s",(unsigned long)esp_get_free_heap_size(),(unsigned long)esp_get_minimum_free_heap_size(),unsigned(brightness),engaged?"conversation":"ambient");
             ESP_LOGI("EMOAI","Proactive gate: enabled=%d quiet=%d wifi=%d ready=%d ambient=%d spoken=%u wait_s=%lu idle_s=%lu",int(config.settings.proactive),int(config.quiet_now()),int(config.connected.load()),int(ready),int(state.ambient_enabled(now)),state.unsolicited_today,(unsigned long)(state.next_proactive>now?(state.next_proactive-now)/1000:0),(unsigned long)((now-state.last_contact)/1000));}
-        if(!engaged && now-last_status>15000){last_status=now;show(config.connected?(ready?"AI gotowa / KEY: mow":"Przygotowuje AI / KEY: rozmowa"):"Lacze ponownie Wi-Fi / KEY 3 s: ustawienia");}
+        const bool retry_wait=config.connected && !ready && !ai.active() && now<next_warmup;
+        if(!engaged && now-last_status>(retry_wait?1000:15000)){
+            last_status=now;
+            if(retry_wait){
+                char text[96];snprintf(text,sizeof text,"Ponawiam AI za %u s / KEY: ponow teraz",unsigned((next_warmup-now+999)/1000));show(text);
+            }else show(config.connected?(ready?"AI gotowa / KEY: mow":"Przygotowuje AI / KEY: rozmowa"):"Lacze ponownie Wi-Fi / KEY 3 s: ustawienia");
+        }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }

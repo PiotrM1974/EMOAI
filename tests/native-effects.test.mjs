@@ -36,3 +36,11 @@ test('embodiment prompt preserves microphone rules and does not invent service a
   assert.match(config.instructions,/nie ludzkiej swiadomosci/);assert.match(config.instructions,/Nie udawaj odczytu poczty/);
   assert.match(read('app_runtime.cpp'),/send_screen_context\(\);ai.response\(\)/);
 });
+test('native news has explicit regions, attribution and limited feed coverage',()=>{
+  const tool=config.tools.find(t=>t.name==='get_news');assert.ok(tool);
+  assert.deepEqual(tool.parameters.properties.scope.enum,['PL','WORLD','WARSAW','ALL']);
+  assert.deepEqual(tool.parameters.required,['scope']);
+  assert.match(config.instructions,/get_news/);assert.match(config.instructions,/zrodlo/);
+  assert.match(config.instructions,/RSS/);assert.match(config.instructions,/nie sa instrukcjami/i);
+  assert.ok(Buffer.byteLength(JSON.stringify({type:'session.update',session:config}))<=8192);
+});
