@@ -32,9 +32,12 @@ public:
     }
     void set_idle(bool allowed){idle_allowed_=allowed;}
     void set_idle_peek(int16_t lift,int16_t gaze){
-        if(lift<0)lift=0;if(lift>130)lift=130;
-        if(gaze<-16)gaze=-16;if(gaze>16)gaze=16;
-        peek_lift_=lift;peek_gaze_=gaze;
+        if (lift < 0) lift = 0;
+        if (lift > 130) lift = 130;
+        if (gaze < -16) gaze = -16;
+        if (gaze > 16) gaze = 16;
+        peek_lift_ = lift;
+        peek_gaze_ = gaze;
     }
     void init() {
         auto screen = lv_screen_active();
