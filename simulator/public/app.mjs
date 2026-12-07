@@ -20,10 +20,11 @@ const stateNames = { idle: "CZUWA", listening: "SŁUCHAM", thinking: "MYŚLĘ", 
 const faceExpressions = new Set(["neutral", "curious", "happy", "surprised", "annoyed", "sad", "sleepy", "dizzy"]);
 let expressionTimer = null;
 let expressionTourTimer = null;
+let idleSince = Date.now();
 const conversation = new Conversation({ onState: setState, onCaption: (text, append) => { if (append) $("#caption").textContent += text; else $("#caption").textContent = text; }, onUsage: usage => { const tokens = (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0); $("#mode-hint").textContent = `Ostatnia odpowiedź: ${tokens || "brak danych"} tokenów według metadanych API. Kwotę rozliczenia sprawdź w panelu OpenAI.`; }, onError: message => toast(message), onAction: (name, args, callId) => { if (name === "set_face_expression") return runFaceTool(args, callId); if (name === "set_face_effect") return runFaceEffectTool(args, callId); if (name === "get_weather") return runWeatherTool(args, callId); if (name === "get_news") return runNewsTool(args, callId); const result = executeHomeTool(home, name, args, callId); renderHome(); if (!result.ok) toast(result.error === "device_offline" ? "Urządzenie jest niedostępne." : "Nie wykonano polecenia domu."); return result; } });
 conversation.onSessionEnd = () => { talking = false; updateTalkButton(false); $("#caption").textContent = "Nasłuch zakończony. Naciśnij przycisk na urządzeniu, aby mnie znów obudzić."; };
 function saveSettings() { localStorage.setItem("iskra-settings", JSON.stringify(settings)); }
-function setState(state) { const frame = $("#face-frame"); frame.className = `face-frame ${state}`; $("#state-label").textContent = stateNames[state] ?? "CZUWA"; }
+function setState(state) { const frame = $("#face-frame"); frame.className = `face-frame ${state}`; if (state !== "idle") { frame.classList.remove("reading-newspaper"); idleSince = Date.now(); } else idleSince = Date.now(); $("#state-label").textContent = stateNames[state] ?? "CZUWA"; }
 function updateTalkButton(active) { const button = $("#talk-button"); button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active)); button.querySelector("b").textContent = active ? "Nasłuch aktywny" : "Rozpocznij nasłuch"; button.querySelector("small").textContent = active ? "Po odpowiedzi czekam jeszcze 10 sekund" : "Naciśnij, powiedz komendę i poczekaj na odpowiedź"; }
 function setFaceExpression(expression, durationMs = 2600) {
   if (!faceExpressions.has(expression)) return false;
@@ -167,7 +168,7 @@ function scheduleFaceAnimation() {
   const frame = $("#face-frame");
   const delay = 900 + Math.random() * 2100;
   setTimeout(() => {
-    if (document.visibilityState === "visible" && frame.classList.contains("idle")) {
+    if (document.visibilityState === "visible" && frame.classList.contains("idle") && !frame.classList.contains("reading-newspaper")) {
       frame.classList.add("blink");
       setTimeout(() => frame.classList.remove("blink"), 150);
       if (Math.random() < 0.18) {
@@ -179,6 +180,9 @@ function scheduleFaceAnimation() {
     scheduleFaceAnimation();
   }, delay);
 }
+function noteActivity() { const frame = $("#face-frame"); frame.classList.remove("reading-newspaper"); idleSince = Date.now(); }
+document.addEventListener("pointerdown", noteActivity, { passive: true });
+document.addEventListener("keydown", noteActivity);
 function toast(message) { const element = $("#toast"); element.textContent = message; element.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => element.classList.remove("show"), 3500); }
 function applyApiStatus(status) { window.iskraApiConfigured = Boolean(status.apiConfigured); $("#api-indicator").classList.toggle("ready", window.iskraApiConfigured); $("#api-indicator").innerHTML = `<i></i>${window.iskraApiConfigured ? "OpenAI gotowe" : "Tryb lokalny"}`; $("#api-key-status").textContent = status.apiKeySource === "saved" ? "Klucz zapisany lokalnie i zaszyfrowany przez Windows." : status.apiKeySource === "environment" ? "Używam klucza przekazanego przez zmienną środowiskową." : "Dodaj klucz OpenAI API, aby włączyć rozmowę."; switchMode(window.iskraApiConfigured ? "openai" : "demo"); }
 function updateClock() { const date = new Date(fakeNow); $("#clock").textContent = new Intl.DateTimeFormat("pl-PL", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit" }).format(date); if (timerEnds && fakeNow >= timerEnds) { timerEnds = null; toast("Minutnik dobiegł końca."); } }
@@ -269,6 +273,5 @@ async function automaticNewsCheck() {
     localStorage.setItem("iskra-announced-news", JSON.stringify(announcedTopics));
   } catch {}
 }
-async function initialize() { configureSettings(); renderHome(); updateClock(); scheduleFaceAnimation(); setInterval(() => { fakeNow = Date.now(); updateClock(); maybeSpeakSpontaneously(); automaticNewsCheck(); }, 30_000); try { const status = await fetch("/api/status").then(response => response.json()); applyApiStatus(status); } catch { window.iskraApiConfigured = false; setState("offline"); } }
+async function initialize() { configureSettings(); renderHome(); updateClock(); scheduleFaceAnimation(); setInterval(() => { fakeNow = Date.now(); updateClock(); maybeSpeakSpontaneously(); automaticNewsCheck(); }, 30_000); setInterval(() => { const frame = $("#face-frame"); const idle = frame.classList.contains("idle") && document.visibilityState === "visible"; frame.classList.toggle("reading-newspaper", idle && Date.now() - idleSince >= 120_000); }, 500); try { const status = await fetch("/api/status").then(response => response.json()); applyApiStatus(status); } catch { window.iskraApiConfigured = false; setState("offline"); } }
 initialize();
-
