@@ -23,6 +23,7 @@ public:
     static bool known(const char *n){if(!n)return false;for(auto s:{"none","flower","laugh","music","news","sleep","wake","celebrate","stars","professor","mail"})if(!strcmp(n,s))return true;return false;}
     const char *name()const{return name_;}
     bool active()const{return until_!=0;}
+    void bring_to_front(){if(group_&&until_)lv_obj_move_foreground(group_);}
     void init(){
         group_=lv_obj_create(lv_screen_active());lv_obj_remove_style_all(group_);lv_obj_set_size(group_,480,480);
         lv_obj_remove_flag(group_,LV_OBJ_FLAG_CLICKABLE);lv_obj_remove_flag(group_,LV_OBJ_FLAG_SCROLLABLE);
