@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <atomic>
+#include <cstdint>
 
 namespace iskra {
 class Eyes {
@@ -12,6 +13,7 @@ class Eyes {
     uint32_t until_ = 0, started_=0, blink_at_ = 2000, blink_end_ = 0;
     float gaze_x_ = 0, gaze_y_ = 0, intensity_ = 1;
     std::atomic<bool> idle_allowed_{true};
+    std::atomic<int16_t> peek_lift_{0},peek_gaze_{0};
     uint32_t scan_at_=1000,scan_started_=0,scan_duration_=240;
     float idle_x_=0,idle_y_=0,from_x_=0,from_y_=0,target_x_=0,target_y_=0;
     bool was_idle_=false,double_blink_=false;
@@ -25,9 +27,15 @@ public:
     bool active()const{return until_!=0;}
     bool moving(uint32_t now)const {
         return active() || int32_t(blink_end_-now)>0 ||
+            peek_lift_.load()!=0 || peek_gaze_.load()!=0 ||
             (was_idle_ && uint32_t(now-scan_started_)<scan_duration_);
     }
     void set_idle(bool allowed){idle_allowed_=allowed;}
+    void set_idle_peek(int16_t lift,int16_t gaze){
+        if(lift<0)lift=0;if(lift>130)lift=130;
+        if(gaze<-16)gaze=-16;if(gaze>16)gaze=16;
+        peek_lift_=lift;peek_gaze_=gaze;
+    }
     void init() {
         auto screen = lv_screen_active();
         lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
@@ -84,8 +92,9 @@ public:
             closing=elapsed<55?float(elapsed)/55:elapsed<85?1:1-float(elapsed-85)/95;
             closing=closing*closing*(3-2*closing);
         }
+        const int peek_lift=peek_lift_.load(),peek_gaze=peek_gaze_.load();
         for (int i=0;i<2;++i) {
-            float w=86,h=108,x=142+i*196+gaze_x_+idle_x_,y=236+gaze_y_+idle_y_;
+            float w=86,h=108,x=142+i*196+gaze_x_+idle_x_+peek_gaze,y=236+gaze_y_+idle_y_-peek_lift;
             if(idle){float breath=std::sin(now*.0016f);h+=2*breath;w+=.8f*breath;y+=1.2f*breath;}
             int lid=0; bool right=i==1;
             if (!strcmp(expression_,"curious")) { h=right?125:100; y-=6; }
