@@ -1,6 +1,6 @@
 # Poprawki głosu po narzędziach i transportu — 2026-12-07
 
-Status: przygotowane źródła, **nie wgrano na urządzenie**. Poprzedni test sprzętowy i zaobserwowane błędy: [raport](ESP32-TESTS-2026-12-07.md). Zgoda na poprzedni pakiet nie obejmuje tego wdrożenia.
+Status: **wgrano JTAG 2026-12-07 po osobnej zgodzie „zgadzam się”**. Poprzedni test sprzętowy i zaobserwowane błędy: [raport](ESP32-TESTS-2026-12-07.md). Zapis trzech obrazów zweryfikowany hashami. Start potwierdził DHCP po około 3,8 s, ustawienie SO_SNDTIMEO 250 ms i priorytetu 7 oraz gotowość API po około 7,1 s. Testy rozmowy po wdrożeniu w toku.
 
 ## Odpowiedź głosowa po narzędziach
 
@@ -34,7 +34,7 @@ Na innym komputerze przy istniejącym `sdkconfig` trzeba także ustawić `CONFIG
 
 ## Test odbiorczy po osobnej zgodzie na JTAG
 
-Weryfikacja przed wdrożeniem: pełna kompilacja ESP-IDF zakończona kodem 0; aplikacja 0x1aff40 B, 76% partycji aplikacji wolne. 35 testów Node PASS, wcześniejsze 23 asercje constexpr PASS i cztery nowe scenariusze polityki odpowiedzi PASS. Kompilacja sprawdza też rozmiar konfiguracji sesji względem limitu wiadomości oraz konfigurację blokady TX. Brak fizycznego testu nowego transportu przed zgodą użytkownika.
+Weryfikacja przed wdrożeniem: pełna kompilacja ESP-IDF zakończona kodem 0; aplikacja 0x1aff40 B, 76% partycji aplikacji wolne. 35 testów Node PASS, wcześniejsze 23 asercje constexpr PASS i cztery nowe scenariusze polityki odpowiedzi PASS. Kompilacja sprawdza też rozmiar konfiguracji sesji względem limitu wiadomości oraz konfigurację blokady TX. Po osobnej zgodzie zweryfikowano uruchomienie nowego transportu na sprzęcie; ocena dłuższej rozmowy i pogody pozostaje do wykonania.
 
 1. Start na hotspocie: gotowość API, brak błędów konfiguracji timeoutu, mikrofon wyłączony przed KEY.
 2. Przez KEY pogoda teraz, „a jutro?”, ponownie dziś: każda odpowiedź z głosem i właściwą ikoną.
