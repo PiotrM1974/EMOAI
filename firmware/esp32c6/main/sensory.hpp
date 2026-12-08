@@ -2,15 +2,43 @@
 #include <cmath>
 #include <stdint.h>
 namespace iskra {
+enum class TouchAction { None, Tap, Pet, Flower };
 struct Petting {
-    bool down=false;int x=0,y=0,distance=0;uint32_t started=0,last=0;
-    constexpr bool update(bool pressed,int px,int py,uint32_t now){
-        if(!pressed){down=false;distance=0;return false;}
-        if(!down){down=true;x=px;y=py;started=now;distance=0;return false;}
-        int dx=px-x,dy=py-y;x=px;y=py;int step=(dx<0?-dx:dx)+(dy<0?-dy:dy);
-        if(step>=3&&step<100)distance+=step;
-        if(now-started>=300&&distance>=65&&(!last||now-last>=1800)){distance=0;last=now;return true;}
-        return false;
+    bool down=false,stroke_reported=false,jumped=false;
+    int x=0,y=0,distance=0;
+    uint32_t started=0,first_stroke=0;
+    unsigned strokes=0;
+
+    constexpr void cancel(){down=false;}
+
+    constexpr TouchAction update(bool pressed,int px,int py,uint32_t now){
+        if(!pressed){
+            const bool tap=down&&!stroke_reported&&!jumped&&now-started<300&&distance<18;
+            down=false;
+            return tap?TouchAction::Tap:TouchAction::None;
+        }
+        if(!down){
+            down=true;stroke_reported=false;jumped=false;
+            x=px;y=py;started=now;distance=0;
+            return TouchAction::None;
+        }
+        if(stroke_reported) return TouchAction::None;
+
+        const int dx=px-x,dy=py-y;
+        x=px;y=py;
+        const int step=(dx<0?-dx:dx)+(dy<0?-dy:dy);
+        if(step>=100) jumped=true;
+        else if(step>=3) distance+=step;
+        if(now-started<300||distance<65) return TouchAction::None;
+
+        stroke_reported=true;
+        if(!strokes||now-first_stroke>8000){
+            first_stroke=now;
+            strokes=0;
+        }
+        if(++strokes<3) return TouchAction::Pet;
+        strokes=0;
+        return TouchAction::Flower;
     }
 };
 enum class Gesture {None,TiltLeft,TiltRight,Shake,StrongShake,Moving,Settled};

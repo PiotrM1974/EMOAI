@@ -25,7 +25,7 @@ constexpr bool silence_rules() {
 static_assert(silence_rules(), "Spontaneous silence remains allowed; direct commands require speech");
 constexpr bool weather_result_requires_new_answer() {
     ResponsePolicy p;
-    // Saying 'checking' before a tool result is not the weather answer.
-    return p.finish(true,false,true,true,true)==ResponsePolicy::Next::Tools;
+    // Fresh external data must lead directly to speech, even after a preamble.
+    return p.finish(true,false,true,true,true)==ResponsePolicy::Next::SpeechOnly;
 }
 static_assert(weather_result_requires_new_answer(), "A fresh weather result needs a response even if preamble audio already played");

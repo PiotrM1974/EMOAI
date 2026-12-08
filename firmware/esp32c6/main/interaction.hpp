@@ -3,7 +3,7 @@
 
 namespace iskra {
 enum class Mode { Ambient, Listening, Thinking, Speaking, FollowUp };
-enum class Stimulus { None, LoudNoise, SpeechActivity, Idle, Touch, Motion };
+enum class Stimulus { None, LoudNoise, SpeechActivity, Idle, Touch, Motion, Shake };
 
 // Monotonic milliseconds; all calls are serialized by the application task.
 struct Interaction {
@@ -13,6 +13,7 @@ struct Interaction {
     uint64_t suppress_until = 0;
     uint64_t last_contact = 0;
     uint64_t next_proactive = 0;
+    uint64_t next_shake = 0;
     unsigned unsolicited_today = 0;
     bool proactive_counted = false;
     static constexpr unsigned proactive_daily_limit = 56; // 14 daytime hours / 15 min.
@@ -69,6 +70,13 @@ struct Interaction {
         proactive_counted=false;
         next_proactive = now + 900000;
         mode = Mode::Thinking; command_session = false; deadline = 0;
+    }
+    constexpr bool may_react_to_shake(uint64_t now,bool enabled,bool quiet,bool connected) const {
+        return ambient_enabled(now) && enabled && !quiet && connected && now>=next_shake;
+    }
+    constexpr void shake_initiated(uint64_t now) {
+        next_shake=now+10000;
+        mode=Mode::Thinking;command_session=false;deadline=0;
     }
     constexpr void proactive_audio_started(uint64_t now,uint32_t jitter=0){
         if(command_session||proactive_counted)return;

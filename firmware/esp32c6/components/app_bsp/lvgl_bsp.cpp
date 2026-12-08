@@ -59,7 +59,7 @@ static void bsp_lvgl_rounder_cb(lv_disp_drv_t *disp_drv, lv_area_t *area)
 void Lvgl_PortInit(DisplayPort &display) {
 	esp_lv_adapter_config_t cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
 	cfg.task_stack_size = 8 * 1024;     // 栈大小改为16KB，彻底解决栈溢出
-    cfg.task_priority = 10;              // 优先级提升到10，解决UI卡顿
+	cfg.task_priority = 5;               // Keep LVGL below WebSocket (7) and audio playback (11).
     cfg.task_core_id = 0;                // 强制绑定到Core 0，最关键优化！
     cfg.stack_in_psram = false;          // 可选：栈空间分配到PSRAM(有PSRAM必开)
 
@@ -73,7 +73,7 @@ void Lvgl_PortInit(DisplayPort &display) {
         BSP_LCD_V_RES,             		// 垂直分辨率
         ESP_LV_ADAPTER_ROTATE_0 		// 旋转角度
     );
-	disp_cfg.profile.buffer_height = 24; // 设置更合适的缓冲区高度以提高性能
+	disp_cfg.profile.buffer_height = LVGL_DRAW_BUFFER_ROWS;
 	
 	disp = esp_lv_adapter_register_display(&disp_cfg);
     assert(disp != NULL);

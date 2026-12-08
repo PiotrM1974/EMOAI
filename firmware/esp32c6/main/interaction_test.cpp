@@ -40,6 +40,24 @@ constexpr bool silent_attempt_not_counted(){
 }
 static_assert(silent_attempt_not_counted(),"Silent/failed attempts must not consume daily speech count; no duplicate audio counting");
 
+constexpr bool shake_voice_gate(){
+    Interaction s;
+    if(!s.may_initiate(1000,true,false,true,1)) return false;
+    s.initiated(1000);s.proactive_audio_started(1100);s.close(2000);
+    if(s.may_initiate(3000,true,false,true,1)) return false;
+    if(!s.may_react_to_shake(3000,true,false,true)) return false;
+    s.shake_initiated(3000);
+    if(s.can_upload(3000)||s.may_react_to_shake(3000,true,false,true)) return false;
+    s.close(4000);
+    return !s.may_react_to_shake(12999,true,false,true)
+        && !s.may_react_to_shake(13000,true,true,true)
+        && !s.may_react_to_shake(13000,false,false,true)
+        && !s.may_react_to_shake(13000,true,false,false)
+        && s.may_react_to_shake(13000,true,false,true)
+        && s.unsolicited_today==1 && s.next_proactive==901100;
+}
+static_assert(shake_voice_gate(),"A shake has its own cooldown, respects quiet and network, and never opens commands");
+
 constexpr bool full_followup_window_after_hardware_drain() {
     Interaction s;
     s.key(1000); s.submitted(); s.speaking(); s.playback_finished(5000);

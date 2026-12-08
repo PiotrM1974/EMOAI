@@ -10,9 +10,11 @@
 #include <cmath>
 namespace iskra {
 static uint64_t ms() {return esp_timer_get_time()/1000;}
+static constexpr size_t output_buffer_bytes=16384;
+static_assert(BufferedPlayback::start_bytes<output_buffer_bytes,"The complete prebuffer must fit in the speaker queue");
 bool AudioIO::init(Realtime &ai) {
     ai_=&ai;
-    output=xStreamBufferCreate(16384,1);events=xQueueCreate(8,sizeof(SoundEvent));
+    output=xStreamBufferCreate(output_buffer_bytes,1);events=xQueueCreate(8,sizeof(SoundEvent));
     if(!output || !events || !ai.init(output)) return false;
     set_codec_board_type("C6_AMOLED_2_16");
     codec_init_cfg_t cfg{};cfg.in_mode=CODEC_I2S_MODE_TDM;cfg.out_mode=CODEC_I2S_MODE_TDM;
@@ -30,7 +32,8 @@ bool AudioIO::init(Realtime &ai) {
     ESP_LOGI("EMOAI","Speaker volume=100; amplifier ALDO2 enabled");
     // PCM buffers alone use 2880 bytes; codec calls and ESP logging also need
     // stack. A real response exhausted the former 4096-byte allocation.
-    if(xTaskCreate(playback,"iskra_speaker",8192,this,7,nullptr)!=pdPASS) return false;
+    // Keep the 20 ms speaker feed ahead of the LVGL task (priority 10).
+    if(xTaskCreate(playback,"iskra_speaker",8192,this,11,nullptr)!=pdPASS) return false;
     if(xTaskCreate(capture,"iskra_mic",8192,this,6,nullptr)!=pdPASS) return false;
     ESP_LOGI("EMOAI","Audio ready: PCM24k stereo hardware, mono API; no recordings stored");
     return true;
@@ -74,19 +77,31 @@ void AudioIO::capture(void *arg) {
 }
 void AudioIO::playback(void *arg) {
     auto self=static_cast<AudioIO*>(arg);int16_t mono[480],stereo[960];
+    static_assert(sizeof mono==BufferedPlayback::frame_bytes,"The buffering policy must use the speaker frame size");
     bool announced=false;
+    BufferedPlayback buffered_pcm;
     for(;;) {
         self->writing=true;
-        size_t bytes=xStreamBufferReceive(self->output,mono,sizeof mono,0);
+        const auto mode=self->playback_mode_.load();
+        const bool buffered=mode!=PlaybackMode::Immediate&&!self->discard;
+        const size_t queued=buffered?xStreamBufferBytesAvailable(self->output):0;
+        if(!buffered) buffered_pcm={};
+        const unsigned underruns_before=buffered_pcm.underruns;
+        size_t bytes=0;
+        if(!buffered||buffered_pcm.may_read(queued,mode==PlaybackMode::BufferedComplete))
+            bytes=xStreamBufferReceive(self->output,mono,sizeof mono,0);
         bool real=bytes && !self->discard;
         if(self->discard) announced=false;
         if(!real) self->writing=false;
         memset(stereo,0,sizeof stereo);
         if(real) for(size_t i=0;i<bytes/2;++i) stereo[i*2]=stereo[i*2+1]=mono[i];
         int result=esp_codec_dev_write(self->speaker_,stereo,real?bytes*2:sizeof stereo);
+        if(buffered_pcm.underruns!=underruns_before)
+            ESP_LOGW("EMOAI","Shake PCM buffer depleted: queued=%u interruptions=%u",unsigned(queued),buffered_pcm.underruns);
         if(real && !announced) {
             int peak=0;for(size_t i=0;i<bytes/2;++i){int v=mono[i];if(v<0)v=-v;if(v>peak)peak=v;}
             ESP_LOGI("EMOAI","Speaker first PCM: bytes=%u peak=%d driver_result=%d stack_free=%u",unsigned(bytes),peak,result,unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+            if(buffered)ESP_LOGI("EMOAI","Shake PCM playback started: queued=%u",unsigned(queued));
             announced=true;
         }
         if(result!=ESP_CODEC_DEV_OK) {

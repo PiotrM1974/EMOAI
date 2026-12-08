@@ -23,6 +23,7 @@ public:
     WifiRetry wifi_retry;
     void tick_network(uint64_t now);
     bool time_ready() const;
+    bool read_local_time(char (&date_time)[17]) const;
     bool quiet_now() const;
     int day_key() const;
 };

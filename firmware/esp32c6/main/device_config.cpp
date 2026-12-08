@@ -151,6 +151,8 @@ esp_err_t DeviceConfig::start(bool force_setup) {
     } else {
         memcpy(cfg.sta.ssid,settings.ssid,strlen(settings.ssid));
         memcpy(cfg.sta.password,settings.password,strlen(settings.password));
+        cfg.sta.scan_method=WIFI_ALL_CHANNEL_SCAN;
+        cfg.sta.sort_method=WIFI_CONNECT_AP_BY_SIGNAL;
         cfg.sta.pmf_cfg.capable=true;
         ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA),"config","STA mode failed");
         ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA,&cfg),"config","STA config failed");
@@ -170,7 +172,13 @@ esp_err_t DeviceConfig::start(bool force_setup) {
     }
     return ESP_OK;
 }
-bool DeviceConfig::time_ready() const { return time(nullptr)>1735689600; }
+bool DeviceConfig::time_ready() const { return wall_clock_ready(time(nullptr)); }
+bool DeviceConfig::read_local_time(char (&date_time)[17]) const {
+    const time_t now=time(nullptr);
+    struct tm local{};
+    return wall_clock_ready(now) && localtime_r(&now,&local)
+        && strftime(date_time,sizeof date_time,"%Y-%m-%d %H:%M",&local)==sizeof date_time-1;
+}
 bool DeviceConfig::quiet_now() const {
     if(!time_ready()) return true;
     time_t now=time(nullptr); struct tm local{};localtime_r(&now,&local);

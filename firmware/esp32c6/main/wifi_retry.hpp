@@ -11,8 +11,11 @@ struct WifiRetry {
     constexpr void start(uint64_t now) { phase=Phase::Waiting; deadline=now; }
     constexpr void online() { phase=Phase::Online; failures=0; }
     constexpr void failed(uint64_t now) {
-        const unsigned delay=failures<4 ? (2000U<<failures) : 30000U;
-        if(failures<4) ++failures;
+        // A DISCONNECTED event can follow our own timeout-driven disconnect.
+        // Keep the already scheduled retry instead of doubling the backoff.
+        if(phase==Phase::Waiting && now<deadline) return;
+        const unsigned delay=failures<3 ? (2000U<<failures) : 10000U;
+        if(failures<3) ++failures;
         phase=Phase::Waiting; deadline=now+delay;
     }
     constexpr void awaiting_ip(uint64_t now) { phase=Phase::Connecting; deadline=now+60000; }
